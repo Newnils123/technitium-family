@@ -1,0 +1,36 @@
+{
+  "listes": {
+    "pub": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt",
+    "menaces": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.txt",
+    "pornographie": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+    "pornographie-oisd": "https://nsfw.oisd.nl",
+    "casinos": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/gambling.txt",
+    "contournement": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh-vpn-proxy-bypass.txt",
+    "sans-safesearch": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nosafesearch.txt"
+  },
+  "profils": [
+    { "nom": "Adultes", "reseaux": ["192.168.10.0/24"], "listes": ["pub", "menaces"] },
+    {
+      "nom": "Enfants",
+      "reseaux": ["192.168.20.0/24"],
+      "listes": ["pub", "menaces", "pornographie", "pornographie-oisd", "casinos", "contournement", "sans-safesearch"]
+    },
+    {
+      "nom": "Appareils inconnus",
+      "reseaux": ["0.0.0.0/0", "[::]/0"],
+      "listes": ["pub", "menaces", "pornographie", "pornographie-oisd", "casinos", "contournement", "sans-safesearch"]
+    },
+    { "nom": "Sans blocage", "reseaux": [], "listes": [], "filtrage": false }
+  ],
+  "horaires": [
+    {
+      "nom": "Exemple - réseaux sociaux la nuit",
+      "actif": false,
+      "profils": ["Enfants"],
+      "applications": ["Réseaux - TikTok", "Réseaux - Snapchat", "Réseaux - Instagram"],
+      "jours": [],
+      "debut": "21:00",
+      "fin": "07:00"
+    }
+  ]
+}

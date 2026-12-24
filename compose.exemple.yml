@@ -1,0 +1,19 @@
+services:
+  technitium-famille:
+    image: ghcr.io/newnils123/technitium-famille:latest
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TECHNITIUM_URL: http://192.168.1.10:5380
+      NOM_DNS: DNS maison
+      TZ: Europe/Zurich
+    volumes:
+      - ./donnees:/data # doit appartenir à l'utilisateur 1000
+      - ./configuration:/configuration:ro
+    # À placer derrière un mandataire HTTPS : ne pas ouvrir ces ports à tout le réseau.
+    ports:
+      - "127.0.0.1:8080:8080" # profils et listes
+      - "127.0.0.1:3000:3000" # applications et horaires

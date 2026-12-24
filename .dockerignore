@@ -1,0 +1,7 @@
+*
+!src
+!configuration/profils.exemple.json
+!configuration/applications.json
+!package.json
+!LICENSE
+!TIERS.md
