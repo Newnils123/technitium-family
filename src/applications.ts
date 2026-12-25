@@ -24,13 +24,13 @@ interface Selection {
   complements: { id: string; nom: string; categorie: string; domaines: string[] }[];
 }
 
-const DOMAINE = /^\|\|?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^$/;
+const DOMAINE = /^\|\|?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^?$/;
 
 export function domainesDe(a: Application): string[] {
   return [...new Set([...a.catalogue, ...a.ajouts])];
 }
 
-/** Extrait le domaine d'une règle simple « ||exemple.com^ ». Les règles à motif sont ignorées. */
+/** Extrait le domaine d'une règle simple « ||exemple.com^ », dont le « ^ » final est parfois omis. Les règles à motif sont ignorées. */
 export function domaineDeRegle(regle: string): string | undefined {
   return DOMAINE.exec(regle)?.[1];
 }

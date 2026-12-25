@@ -5,6 +5,7 @@ import { construireApplications, domaineDeRegle, fusionnerCatalogue } from "../s
 test("seules les règles de domaine simples sont reprises", () => {
   assert.equal(domaineDeRegle("||tiktok.com^"), "tiktok.com");
   assert.equal(domaineDeRegle("|www.tiktok.com^"), "www.tiktok.com");
+  assert.equal(domaineDeRegle("||playstation.com"), "playstation.com");
   for (const r of ["||ads*.exemple.com^", "/motif/", "||exemple.com^$dnstype=~CNAME", "||exemple"]) assert.equal(domaineDeRegle(r), undefined, r);
 });
 

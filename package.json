@@ -1,6 +1,6 @@
 {
   "name": "technitium-famille",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Filtrage DNS familial pour Technitium, réglable à la souris",
   "license": "GPL-3.0-or-later",
   "private": true,

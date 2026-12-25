@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.2.1
+
+- PlayStation, Valorant, Messenger et Blizzard manquaient dans la page.
+
 ## 0.2.0
 
 - Une seule page pour les profils, applications, horaires, listes et sites, sur le seul port 8080.
