@@ -1,42 +1,32 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chargerApplications } from "./applications.ts";
-import { Companion, type GroupeDeSites, type HoraireCompanion } from "./companion.ts";
-import type { Configuration, Horaire } from "./configuration.ts";
-import { ajouterProfils, type ConfigurationBlocage } from "./profils.ts";
+import type { Configuration } from "./configuration.ts";
+import { ajouterProfils, ecrireBlocage, lireBlocage } from "./profils.ts";
+import { sauvegarder } from "./sauvegardes.ts";
 import { Technitium } from "./technitium.ts";
 
-const BLOCAGE = "Advanced Blocking";
 const COMPTE_HORAIRES = "horaires";
 
 export interface Options {
   configuration: Configuration;
-  cheminApplications: string;
   donnees: string;
   cheminJeton: string;
   urlTechnitium: string;
   utilisateur: string;
   motDePasse: string;
-  fuseau: string;
 }
 
-/** Prépare Technitium et le Companion. Rejouable : n'ajoute que ce qui manque. */
+/** Prépare Technitium. Rejouable : n'ajoute que ce qui manque. */
 export async function preparer(o: Options, dire: (message: string) => void = console.log): Promise<void> {
   const dns = new Technitium(o.urlTechnitium);
-  const companion = new Companion();
   await dns.connecter(o.utilisateur, o.motDePasse);
   try {
     await limiterTraces(dns);
     dire("Confidentialité : requêtes non journalisées, statistiques en mémoire seulement.");
     dire(await preparerProfils(dns, o));
     dire(await preparerAccesHoraires(dns, o.cheminJeton));
-
-    await companion.connecter(o.utilisateur, o.motDePasse);
-    dire(await preparerApplications(companion, o.cheminApplications));
-    dire(await preparerHoraires(companion, o.configuration.horaires, o.fuseau));
   } finally {
-    await companion.deconnecter();
     await dns.deconnecter();
   }
 }
@@ -53,19 +43,14 @@ async function limiterTraces(dns: Technitium): Promise<void> {
 }
 
 async function preparerProfils(dns: Technitium, o: Options): Promise<string> {
-  const { config } = await dns.appeler<{ config: string | null }>("apps/config/get", { name: BLOCAGE });
-  if (!config) throw new Error(`l'application « ${BLOCAGE} » n'est pas installée dans Technitium`);
-  const { configuration, ajoutes, conflits } = ajouterProfils(JSON.parse(config) as ConfigurationBlocage, o.configuration.profils);
+  const actuelle = await lireBlocage(dns);
+  const { configuration, ajoutes, conflits } = ajouterProfils(actuelle, o.configuration.profils);
   if (ajoutes.length === 0) return "Profils : tous déjà présents, rien modifié.";
-
-  const dossier = join(o.donnees, "sauvegardes");
-  mkdirSync(dossier, { recursive: true, mode: 0o700 });
-  const copie = join(dossier, `blocage-${new Date().toISOString().replaceAll(":", "-")}.json`);
-  writeFileSync(copie, config, { mode: 0o600 });
-  await dns.appeler("apps/config/set", { name: BLOCAGE, config: JSON.stringify(configuration, null, 2) });
+  const copie = sauvegarder(join(o.donnees, "sauvegardes"), { config: actuelle });
+  await ecrireBlocage(dns, configuration);
   return [
     `Profils ajoutés : ${ajoutes.join(", ")}. Ancienne configuration : ${copie}`,
-    ...conflits.map((c) => `ATTENTION, à corriger sur le port 8080 : ${c}`),
+    ...conflits.map((c) => `ATTENTION, à corriger dans la page : ${c}`),
   ].join("\n");
 }
 
@@ -90,7 +75,7 @@ async function preparerAccesHoraires(dns: Technitium, cheminJeton: string): Prom
     tokenName: "technitium-famille",
   });
   writeFileSync(cheminJeton, token, { mode: 0o600 });
-  return "Horaires : accès limité créé. Redémarrer le conteneur pour l'activer.";
+  return "Horaires : accès limité créé, actif dans la minute.";
 }
 
 interface DroitUtilisateur {
@@ -109,50 +94,4 @@ async function droitsAvecHoraires(dns: Technitium): Promise<string> {
   ]
     .map((d) => [d.username, d.canView, d.canModify, d.canDelete].join("|"))
     .join("|");
-}
-
-async function preparerApplications(companion: Companion, chemin: string): Promise<string> {
-  const presents = await nomsPresents<GroupeDeSites>(companion, "domain-groups");
-  const manquantes = (await chargerApplications(chemin)).filter((a) => !presents.has(a.nom.toLowerCase()));
-  for (const a of manquantes) {
-    const { id } = await companion.appeler<GroupeDeSites>("POST", "domain-groups", {
-      name: a.nom,
-      description: "Catalogue public AdGuard",
-    });
-    for (const value of a.domaines) {
-      await companion.appeler("POST", `domain-groups/${id}/entries`, { matchType: "exact", value });
-    }
-  }
-  return `Applications : ${manquantes.length} ajoutées, ${presents.size} déjà présentes.`;
-}
-
-async function preparerHoraires(companion: Companion, horaires: Horaire[], fuseau: string): Promise<string> {
-  const presents = await nomsPresents<HoraireCompanion>(companion, "nodes/dns-schedules/rules");
-  const manquants = horaires.filter((h) => !presents.has(h.nom.toLowerCase()));
-  for (const h of manquants) await companion.appeler("POST", "nodes/dns-schedules/rules", versCompanion(h, fuseau));
-  return `Horaires : ${manquants.length} ajoutés, ${presents.size} déjà présents.`;
-}
-
-export function versCompanion(h: Horaire, fuseau: string): Record<string, unknown> {
-  return {
-    name: h.nom,
-    enabled: h.actif,
-    targetType: "advanced-blocking",
-    advancedBlockingGroupNames: h.profils,
-    action: "block",
-    domainEntries: [],
-    domainGroupNames: h.applications,
-    daysOfWeek: h.jours,
-    startTime: h.debut,
-    endTime: h.fin,
-    timezone: fuseau,
-    nodeIds: [],
-    flushCacheOnChange: false,
-    notifyEmails: [],
-    notifyDebounceSeconds: 300,
-  };
-}
-
-async function nomsPresents<T extends { name: string }>(companion: Companion, chemin: string): Promise<Set<string>> {
-  return new Set((await companion.appeler<T[]>("GET", chemin)).map((x) => x.name.toLowerCase()));
 }

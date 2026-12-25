@@ -1,16 +1,14 @@
 # Logiciels et données de tiers
 
-L'image publiée contient, sans modification de leur code :
+L'image publiée contient :
 
 | Projet | Licence | Rôle |
 |---|---|---|
-| [technitium-console](https://github.com/byGarcia/technitium-console) | GPL-3.0 | Profils, listes et règles |
-| [Technitium DNS Companion](https://github.com/Fail-Safe/Technitium-DNS-Companion) | MIT, © 2025 Mark Baker | Applications et horaires |
-| [nginx](https://nginx.org) | BSD-2-Clause | Sert la console |
+| [Node.js](https://nodejs.org), image officielle Alpine | MIT | Exécute le programme |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) | OFL-1.1, voir `web/police-LICENCE.txt` | Police de la page |
 
-Seule la configuration nginx de technitium-console est changée, pour couper son journal d'accès.
-
-Téléchargés à l'usage, non inclus : les listes [HaGeZi](https://github.com/hagezi/dns-blocklists) et
-[OISD](https://oisd.nl), et le [catalogue de services AdGuard](https://github.com/AdguardTeam/HostlistsRegistry).
+Téléchargés à l'usage, non inclus : les listes [HaGeZi](https://github.com/hagezi/dns-blocklists),
+[OISD](https://oisd.nl), [Liste FR](https://github.com/easylist/listefr) et
+[ShadowWhisperer](https://github.com/ShadowWhisperer/BlockLists), et le [catalogue de services AdGuard](https://github.com/AdguardTeam/HostlistsRegistry).
 
 Ce projet n'est affilié ni à Technitium ni aux projets ci-dessus.

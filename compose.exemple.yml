@@ -13,7 +13,6 @@ services:
     volumes:
       - ./donnees:/data # doit appartenir à l'utilisateur 1000
       - ./configuration:/configuration:ro
-    # À placer derrière un mandataire HTTPS : ne pas ouvrir ces ports à tout le réseau.
+    # À placer derrière un mandataire HTTPS : ne pas ouvrir ce port à tout le réseau.
     ports:
-      - "127.0.0.1:8080:8080" # profils et listes
-      - "127.0.0.1:3000:3000" # applications et horaires
+      - "127.0.0.1:8080:8080"

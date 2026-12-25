@@ -4,18 +4,24 @@ Un filtrage DNS par personne pour [Technitium DNS Server](https://technitium.com
 à la souris : profils, listes de blocage, applications (TikTok, YouTube, Roblox…) et horaires.
 Une seule image Docker, et **aucun historique des sites visités**.
 
-L'image réunit deux interfaces libres et un petit programme qui les prépare :
+Tout se règle sur une seule page, avec son compte Technitium. Pour chaque profil, elle montre :
 
-| Port | Interface | Usage |
-|---|---|---|
-| 8080 | [technitium-console](https://github.com/byGarcia/technitium-console) | Qui a quel profil, listes, règles |
-| 3000 | [Technitium DNS Companion](https://github.com/Fail-Safe/Technitium-DNS-Companion) | Applications et horaires |
+- **Modèle** : Essentiel, Standard, Famille, Strict ou TV et objets, comme point de départ ;
+- **Appareils** : les plages d'adresses et les appareils qui le suivent, avec un nom pour chacun ;
+- **Horaires** : les applications bloquées à certaines heures ;
+- **Applications** : TikTok, YouTube, Roblox… bloquées ou autorisées d'un clic, et ses propres
+  groupes de sites ;
+- **Listes** : publicité, menaces, pornographie, jeux d'argent… ;
+- **Sites** : toujours bloqués ou toujours autorisés.
+
+Un seul programme sans dépendance sert la page et applique les horaires. Il parle directement à
+Technitium, qui reste la référence : un changement fait dans sa console apparaît aussi ici.
 
 ## Prérequis
 
 - Technitium DNS Server 15.5 ou plus récent, avec l'application **Advanced Blocking** installée
 - Docker avec Compose
-- Un mandataire HTTPS (Traefik, Caddy…) : la connexion au port 3000 est refusée sans HTTPS
+- Un mandataire HTTPS (Traefik, Caddy…) : la connexion ne fonctionne pas sans HTTPS
 
 ## Installation
 
@@ -33,23 +39,26 @@ L'image réunit deux interfaces libres et un petit programme qui les prépare :
 
    ```sh
    docker compose exec -T technitium-famille famille preparer < mot_de_passe
-   docker compose restart
    ```
 
 5. Lire le résultat. Un réseau déjà attribué garde son profil et le programme le signale. C'est le
-   cas de `0.0.0.0/0` et `[::]/0` sur un Technitium neuf : sur le port 8080, section *Blocking*, les
-   donner au profil voulu pour les appareils inconnus.
+   cas de `0.0.0.0/0` et `[::]/0` sur un Technitium neuf : ouvrir le profil voulu et choisir
+   « Utiliser ce profil pour les appareils inconnus ».
 
-La préparation est rejouable : elle ajoute ce qui manque et **ne modifie jamais** un profil, une
-application ou un horaire existant. Un élément supprimé à la souris revient donc si on la relance
-sans le retirer aussi de `profils.json`.
+La préparation est rejouable : elle ajoute ce qui manque et **ne modifie jamais** un profil existant.
+Un profil supprimé dans la page revient donc si on la relance sans le retirer aussi de
+`profils.json`. Les horaires de ce fichier ne sont repris qu'au tout premier démarrage.
 
-## Au quotidien
+## Bon à savoir
 
-- **Changer un profil ou une liste :** port 8080, section *Blocking*.
-- **Bloquer une application :** port 3000, *DNS Filtering*, relier le groupe à un profil, appliquer.
-- **Horaires :** port 3000, *DNS Schedules*. Une plage peut passer minuit ; elle est vérifiée
-  chaque minute.
+- Le réseau le plus précis l'emporte : une adresse seule passe avant la plage qui la contient.
+- Dans un horaire, un jour coché est celui où la plage **commence**. « Lundi, de 22:30 à 07:00 »
+  couvre la nuit de lundi à mardi.
+- Un site toujours autorisé passe avant les listes, les applications et les horaires.
+- Un modèle remplace les listes et les applications d'un profil. Ses appareils, horaires et sites
+  restent. Les modèles se modifient dans `configuration/modeles.json`.
+- Le catalogue d'applications est mis à jour chaque semaine. Les sites ajoutés à la main sont gardés.
+- Si deux personnes modifient les réglages en même temps, la seconde est prévenue et rien n'est écrasé.
 
 ## Vie privée
 
@@ -59,16 +68,19 @@ sans le retirer aussi de `profils.json`.
 - les statistiques restent en mémoire, sur la dernière heure, et ne sont plus écrites sur le disque ;
 - seules les erreurs du serveur sont gardées, 7 jours.
 
-Le stockage des requêtes du Companion est coupé, comme le journal d'accès de la console.
+Ce programme n'enregistre ni requêtes DNS, ni accès à sa page.
 N'installez pas les applications *Query Logs* de Technitium si vous voulez que cela reste vrai.
 
 ## Sécurité
 
-- Les deux interfaces demandent un compte Technitium. Limitez-les en plus aux postes d'administration.
+- La page demande un compte Technitium et suit ses droits : sans droit de modification sur les
+  applications DNS, elle est en lecture seule. La double authentification est prise en charge.
+  Limiter en plus la page aux postes d'administration.
+- Le jeton Technitium reste sur le serveur. Quatre échecs de connexion imposent 5 minutes d'attente.
 - Les horaires utilisent un compte à part, `horaires`, qui peut seulement modifier les applications
   DNS. Son jeton est dans `/data/jeton-horaires`, lisible par le conteneur seul. Pour le révoquer :
   supprimer ce compte dans Technitium et ce fichier.
-- Avant d'ajouter des profils, l'ancienne configuration est copiée dans `/data/sauvegardes`.
+- Avant chaque modification, l'ancien réglage est copié dans `/data/sauvegardes` (30 copies gardées).
 - Si ce conteneur s'arrête, le DNS et les blocages en place continuent. Seuls les horaires se figent.
 
 Un filtre DNS ne voit pas l'intérieur des pages, et n'agit ni en 4G ni à travers un VPN inconnu
@@ -83,11 +95,12 @@ des listes. Il complète un bloqueur comme uBlock Origin, sans le remplacer.
 | `UTILISATEUR_TECHNITIUM` | `admin` | Compte utilisé par `famille preparer` |
 | `PROFILS` | `/configuration/profils.json` | Fichier de profils |
 | `DONNEES` | `/data` | Données persistantes |
-| `TZ` | `Europe/Zurich` | Fuseau des horaires créés par la préparation |
+| `TZ` | `UTC` | Fuseau des horaires, par exemple `Europe/Zurich` |
 
 ## Développement
 
-Node 24 ou plus récent exécute directement le TypeScript, sans compilation ni dépendance à l'usage.
+Node 24 ou plus récent exécute directement le TypeScript de `src/`. La page, dans `web/`, est en
+JavaScript vérifié par TypeScript. Ni compilation, ni dépendance à l'usage.
 
 ```sh
 npm ci
@@ -97,12 +110,12 @@ docker build -t technitium-famille:essai .
 
 ## Publier une version
 
-Pousser une étiquette `vX.Y.Z` : GitHub Actions vérifie, construit pour amd64 et arm64, puis publie
+Fusionner sur `main`, puis pousser une étiquette `vX.Y.Z` : GitHub Actions vérifie, construit pour amd64 et arm64, puis publie
 sur `ghcr.io/newnils123/technitium-famille`.
 
 ```sh
-git tag v0.1.0
-git push origin main v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 À la première publication, rendre le paquet public dans ses réglages GitHub si on le souhaite.

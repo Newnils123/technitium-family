@@ -1,7 +1,11 @@
 *
 !src
+!web
+web/tsconfig.json
 !configuration/profils.exemple.json
 !configuration/applications.json
+!configuration/listes.json
+!configuration/modeles.json
 !package.json
 !LICENSE
 !TIERS.md

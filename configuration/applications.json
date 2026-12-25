@@ -1,13 +1,18 @@
 {
   "source": "https://adguardteam.github.io/HostlistsRegistry/assets/services.json",
   "categories": {
-    "Réseaux": ["tiktok", "snapchat", "instagram", "facebook", "twitter", "reddit", "pinterest", "tumblr", "bluesky", "9gag", "4chan", "onlyfans", "amino", "wizz"],
-    "Vidéo": ["youtube", "twitch", "netflix", "disneyplus", "amazon_streaming", "hbomax", "crunchyroll", "dailymotion", "bigo_live", "apple_streaming"],
+    "Réseaux": ["tiktok", "snapchat", "instagram", "facebook", "twitter", "reddit", "pinterest", "tumblr", "vk", "mastodon", "imgur", "bluesky", "9gag", "4chan", "onlyfans", "amino", "wizz"],
+    "Vidéo": ["youtube", "twitch", "netflix", "disneyplus", "amazon_streaming", "hbomax", "crunchyroll", "dailymotion", "bigo_live", "apple_streaming", "hulu", "vimeo"],
     "Messagerie": ["whatsapp", "telegram", "discord", "signal", "messenger", "viber", "skype", "kik"],
     "Jeux": ["roblox", "minecraft", "epic_games", "steam", "riot_games", "leagueoflegends", "valorant", "playstation", "xboxlive", "nintendo", "electronic_arts", "ubisoft", "activision_blizzard", "rockstar_games"],
     "IA": ["chatgpt", "claude", "gemini", "copilot", "grok", "meta_ai", "perplexity", "deepseek"],
     "Musique": ["spotify", "deezer", "soundcloud", "tidal"],
     "Achats": ["temu", "shein", "aliexpress", "ebay", "amazon"],
     "Rencontres": ["tinder", "grindr", "plenty_of_fish"]
-  }
+  },
+  "complements": [
+    {"id": "bereal", "nom": "BeReal", "categorie": "Réseaux", "domaines": ["bere.al", "bereal.com"]},
+    {"id": "zoom", "nom": "Zoom", "categorie": "Messagerie", "domaines": ["zoom.us", "zoom.com"]},
+    {"id": "google_chat", "nom": "Google Chat", "categorie": "Messagerie", "domaines": ["chat.google.com"]}
+  ]
 }

@@ -1,7 +1,13 @@
 import type { Profil } from "./configuration.ts";
+import type { Technitium } from "./technitium.ts";
+
+const BLOCAGE = "Advanced Blocking";
 
 export interface GroupeBlocage {
   name: string;
+  enableBlocking?: boolean;
+  allowed?: string[];
+  blocked?: string[];
   [cle: string]: unknown;
 }
 
@@ -10,6 +16,16 @@ export interface ConfigurationBlocage {
   networkGroupMap: Record<string, string>;
   groups: GroupeBlocage[];
   [cle: string]: unknown;
+}
+
+export async function lireBlocage(dns: Technitium): Promise<ConfigurationBlocage> {
+  const { config } = await dns.appeler<{ config: string | null }>("apps/config/get", { name: BLOCAGE });
+  if (!config) throw new Error(`l'application « ${BLOCAGE} » n'est pas installée dans Technitium`);
+  return JSON.parse(config) as ConfigurationBlocage;
+}
+
+export async function ecrireBlocage(dns: Technitium, configuration: ConfigurationBlocage): Promise<void> {
+  await dns.appeler("apps/config/set", { name: BLOCAGE, config: JSON.stringify(configuration, null, 2) });
 }
 
 /**
@@ -31,13 +47,13 @@ export function ajouterProfils(
     }
   }
   return {
-    configuration: { ...actuelle, networkGroupMap: carte, groups: [...actuelle.groups, ...nouveaux.map(groupe)] },
+    configuration: { ...actuelle, networkGroupMap: carte, groups: [...actuelle.groups, ...nouveaux.map(nouveauGroupe)] },
     ajoutes: nouveaux.map((p) => p.nom),
     conflits,
   };
 }
 
-function groupe(p: Profil): GroupeBlocage {
+export function nouveauGroupe(p: Pick<Profil, "nom" | "listes" | "filtrage">): GroupeBlocage {
   return {
     name: p.nom,
     enableBlocking: p.filtrage,

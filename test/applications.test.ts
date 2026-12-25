@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { construireApplications, domaineDeRegle } from "../src/applications.ts";
+import { construireApplications, domaineDeRegle, fusionnerCatalogue } from "../src/applications.ts";
 
 test("seules les règles de domaine simples sont reprises", () => {
   assert.equal(domaineDeRegle("||tiktok.com^"), "tiktok.com");
@@ -13,5 +13,12 @@ test("les applications sont classées, sans doublon ni groupe vide", () => {
     { id: "a", name: "Appli", rules: ["||b.com^", "||a.com^", "||b.com^"] },
     { id: "vide", name: "Vide", rules: ["/motif/"] },
   ];
-  assert.deepEqual(construireApplications({ Jeux: ["a", "vide", "inconnu"] }, services), [{ nom: "Jeux - Appli", domaines: ["a.com", "b.com"] }]);
+  assert.deepEqual(construireApplications({ Jeux: ["a", "vide", "inconnu"] }, services), [{ id: "a", nom: "Appli", categorie: "Jeux", catalogue: ["a.com", "b.com"], ajouts: [] }]);
+});
+
+test("une mise à jour du catalogue garde les ajouts et refuse une perte soudaine", () => {
+  const app = (id: string, catalogue: string[], ajouts: string[] = []) => ({ id, nom: id, categorie: "Jeux", catalogue, ajouts });
+  const actuelles = [app("a", ["1.com", "2.com"], ["moi.com"]), app("b", ["1.com", "2.com", "3.com"]), app("mien", [], ["x.com"])];
+  const recues = [app("a", ["1.com", "9.com"]), app("b", ["1.com"]), app("neuve", ["n.com"])];
+  assert.deepEqual(fusionnerCatalogue(actuelles, recues), [app("a", ["1.com", "9.com"], ["moi.com"]), actuelles[1], actuelles[2], app("neuve", ["n.com"])]);
 });

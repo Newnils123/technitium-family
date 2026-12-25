@@ -1,0 +1,7 @@
+[
+  {"cle": "essentiel", "nom": "Essentiel", "description": "Sécurité seulement. Pour les serveurs et équipements, où un blocage de trop gêne vite.", "listes": ["menaces"], "categories": []},
+  {"cle": "standard", "nom": "Standard", "description": "Sécurité, publicité et jeux d'argent. Pour un usage courant, sans contrôle des contenus.", "listes": ["menaces", "pub", "pub-fr", "jeux-argent"], "categories": []},
+  {"cle": "famille", "nom": "Famille", "description": "Standard, sans contenus adultes ni rencontres, et sans VPN pour contourner le filtrage.", "listes": ["menaces", "pub", "pub-fr", "jeux-argent", "pornographie", "pornographie-oisd", "rencontres", "contournement"], "categories": ["Rencontres"]},
+  {"cle": "strict", "nom": "Strict", "description": "Famille, sans piratage, réseaux sociaux ni jeux. Chaque application reste réglable ensuite.", "listes": ["menaces", "pub", "pub-fr", "jeux-argent", "pornographie", "pornographie-oisd", "rencontres", "contournement", "piratage"], "categories": ["Rencontres", "Réseaux", "Jeux"]},
+  {"cle": "objets", "nom": "TV et objets", "description": "Sécurité, publicité et télémétrie des marques courantes.", "listes": ["menaces", "pub", "lg", "samsung", "amazon", "roku", "xiaomi", "huawei"], "categories": []}
+]
