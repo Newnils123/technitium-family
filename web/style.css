@@ -186,6 +186,20 @@ input:focus-visible + .levier { outline: 3px solid var(--ambre-vif); outline-off
 .sites.autorises li { border-color: var(--accent); }
 .sites ul { display: grid; gap: 0.3rem; }
 
+/* Diagnostic */
+.onglet.appel { background: var(--ambre-pale); color: var(--ambre); }
+.onglet.appel:hover { outline: 2px solid var(--ambre-vif); }
+.onglet.appel .onglet-resume { color: inherit; }
+.onglet.appel[aria-current] { background: var(--accent); color: var(--sur-accent); }
+.direct, .verdicts { display: grid; gap: 0.8rem; }
+.direct .resume { display: flex; align-items: center; gap: 0.5rem; }
+.refus { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; column-gap: 1.2rem; }
+.refus li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: 0.3rem; min-height: 3.5rem; padding: 0.5rem 0 0.5rem 0.8rem; border-left: 4px solid var(--trait); }
+.refus li + li { border-top: 1px solid var(--trait); }
+.refus li.bloque { border-left-color: var(--rouge); }
+.refus-texte { display: grid; line-height: 1.35; overflow-wrap: anywhere; }
+.refus .bouton { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
 /* Connexion */
 .connexion { display: grid; gap: 1rem; max-width: 24rem; margin: 14vh auto 0; padding: 2rem; background: var(--panneau); border-radius: 12px; }
 .connexion form { display: grid; gap: 1rem; }
@@ -243,6 +257,9 @@ summary { cursor: pointer; font-weight: 600; }
   .rangee-titre { display: flex; justify-content: space-between; }
   .disjoncteurs { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
   .ajout { flex-wrap: wrap; }
+  .refus { grid-template-columns: minmax(0, 1fr); }
+  .refus .bouton { justify-self: start; }
+  .onglet.appel { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

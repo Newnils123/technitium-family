@@ -14,6 +14,11 @@ Tout se règle sur une seule page, avec son compte Technitium. Pour chaque profi
 - **Listes** : publicité, menaces, pornographie, jeux d'argent… ;
 - **Sites** : toujours bloqués ou toujours autorisés.
 
+Un onglet « Un site ne marche pas ? » explique les blocages :
+
+- **Vérifier un site** : la règle qui le bloque dans chaque profil, et un bouton pour l'autoriser ;
+- **Dépanner en direct** : pendant 5 minutes, les sites refusés aux appareils d'un profil.
+
 Un seul programme sans dépendance sert la page et applique les horaires. Il parle directement à
 Technitium, qui reste la référence : un changement fait dans sa console apparaît aussi ici.
 
@@ -45,6 +50,9 @@ Technitium, qui reste la référence : un changement fait dans sa console appara
    cas de `0.0.0.0/0` et `[::]/0` sur un Technitium neuf : ouvrir le profil voulu et choisir
    « Utiliser ce profil pour les appareils inconnus ».
 
+6. Pour le dépannage en direct (facultatif), installer l'application **Log Exporter** dans Technitium
+   et régler `ADRESSE_PAGE`. Laisser ses envois désactivés : la page les active le temps voulu.
+
 La préparation est rejouable : elle ajoute ce qui manque et **ne modifie jamais** un profil existant.
 Un profil supprimé dans la page revient donc si on la relance sans le retirer aussi de
 `profils.json`. Les horaires de ce fichier ne sont repris qu'au tout premier démarrage.
@@ -69,6 +77,14 @@ Un profil supprimé dans la page revient donc si on la relance sans le retirer a
 - seules les erreurs du serveur sont gardées, 7 jours.
 
 Ce programme n'enregistre ni requêtes DNS, ni accès à sa page.
+
+Le dépannage en direct est la seule exception, et rien n'en est écrit sur le disque. Une fois lancé par
+une personne qui peut modifier les réglages, Technitium envoie toutes ses requêtes à ce programme
+pendant 5 minutes au plus. Il garde en mémoire les seuls refus du profil choisi, puis les efface. Les
+personnes connectées à la page voient cette liste. L'envoi est coupé à la fin, et recoupé chaque
+minute s'il restait actif après une panne. Les dernières secondes de requêtes peuvent rester dans la
+mémoire de Technitium jusqu'à la séance suivante, où elles sont ignorées, ou son redémarrage.
+
 N'installez pas les applications *Query Logs* de Technitium si vous voulez que cela reste vrai.
 
 ## Sécurité
@@ -91,6 +107,7 @@ des listes. Il complète un bloqueur comme uBlock Origin, sans le remplacer.
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `TECHNITIUM_URL` | obligatoire | Adresse de l'API de Technitium |
+| `ADRESSE_PAGE` | aucun | Adresse de ce programme vue par Technitium, par exemple `http://192.168.1.11:8080`. Active le dépannage en direct |
 | `NOM_DNS` | `DNS` | Nom affiché |
 | `UTILISATEUR_TECHNITIUM` | `admin` | Compte utilisé par `famille preparer` |
 | `PROFILS` | `/configuration/profils.json` | Fichier de profils |

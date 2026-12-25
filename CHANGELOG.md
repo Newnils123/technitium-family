@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.3.0
+
+- Nouvel onglet « Un site ne marche pas ? » : la règle qui bloque un site, et un bouton pour l'autoriser.
+- Dépannage en direct : les sites refusés aux appareils d'un profil pendant 5 minutes, sans rien
+  enregistrer. Facultatif : demande l'application *Log Exporter* et la variable `ADRESSE_PAGE`.
+
 ## 0.2.1
 
 - PlayStation, Valorant, Messenger et Blizzard manquaient dans la page.

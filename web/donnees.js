@@ -60,7 +60,7 @@ export class Donnees {
         this.suites.dessiner();
       }
     } catch (e) {
-      this.#echec(e);
+      this.echec(e);
     }
   }
 
@@ -80,7 +80,7 @@ export class Donnees {
         for (const [nom, { changer }] of this.#reportes) this.#surProfil(nom, changer);
         if (succes) aviser(succes);
       } catch (e) {
-        this.#echec(e);
+        this.echec(e);
       }
       this.#enAttente--;
       if (reussi) this.suites.dessiner();
@@ -119,8 +119,8 @@ export class Donnees {
     if (p) changer(p);
   }
 
-  /** @param {unknown} e */
-  #echec(e) {
+  /** Montre l'erreur, ou revient à la connexion si la session a expiré. @param {unknown} e */
+  echec(e) {
     if (e instanceof ErreurServeur && e.code === 401) {
       this.vue = undefined;
       this.suites.sortir();

@@ -3,12 +3,15 @@
 
 import { demander, Donnees, ErreurServeur } from "./donnees.js";
 import { dialogueApplication, dialogueHoraire, dialogueListe, dialogueModele, dialogueNouveauProfil, dialogueRenommer, confirmer } from "./dialogues.js";
+import { PageDiagnostic } from "./diagnostic.js";
 import { accorder, aviser, el, icone, redessiner } from "./outils.js";
 import { bande, quand } from "./temps.js";
 
 const racine = /** @type {HTMLElement} */ (document.getElementById("racine"));
 const PAR_DEFAUT = ["0.0.0.0/0", "[::]/0"];
 const REPOS = 10 * 60_000;
+/** Repère de la page de diagnostic dans l'adresse. */
+const DIAGNOSTIC = "/diagnostic";
 
 let nomDns = "DNS";
 let choisi = decodeURIComponent(location.hash.slice(1));
@@ -16,10 +19,12 @@ let recherche = "";
 let dernierGeste = Date.now();
 
 const donnees = new Donnees({ dessiner, sortir: afficherConnexion });
+const diagnostic = new PageDiagnostic(donnees, dessiner);
 
 /* ---------- Connexion ---------- */
 
 function afficherConnexion() {
+  diagnostic.fermer();
   document.querySelectorAll("dialog").forEach((d) => d.close());
   const nom = /** @type {HTMLInputElement} */ (el("input", { id: "nom", autocomplete: "username", required: true, autocapitalize: "none", spellcheck: "false" }));
   const passe = /** @type {HTMLInputElement} */ (el("input", { id: "passe", type: "password", autocomplete: "current-password", required: true }));
@@ -34,6 +39,7 @@ function afficherConnexion() {
     try {
       await demander("POST", "connexion", { utilisateur: nom.value, motDePasse: passe.value, code: code.value });
       await donnees.lire();
+      if (choisi === DIAGNOSTIC) diagnostic.ouvrir();
     } catch (x) {
       erreur.textContent = x instanceof Error ? x.message : String(x);
       if (x instanceof ErreurServeur && x.code === 428) {
@@ -75,7 +81,7 @@ function dessiner() {
   const { vue } = donnees;
   if (!vue) return;
   const profil = vue.profils.find((p) => p.nom === choisi) ?? vue.profils[0];
-  if (profil) choisi = profil.nom;
+  if (profil && choisi !== DIAGNOSTIC) choisi = profil.nom;
   redessiner(
     racine,
     el(
@@ -90,7 +96,9 @@ function dessiner() {
       "div",
       { class: "plan" },
       navigation(vue),
-      profil
+      choisi === DIAGNOSTIC
+        ? diagnostic.contenu(vue)
+        : profil
         ? el("main", { class: "profil" }, titre(vue, profil), appareils(profil), horaires(vue, profil), applications(vue, profil), listes(vue, profil), sites(profil))
         : el("main", { class: "profil" }, el("p", {}, "Aucun profil. En créer un pour commencer à filtrer.")),
     ),
@@ -104,6 +112,7 @@ function texteHeure(minutes) {
 
 /** @param {string} nom */
 function choisir(nom) {
+  if (choisi === DIAGNOSTIC) diagnostic.fermer();
   choisi = nom;
   recherche = "";
   history.replaceState(null, "", `#${encodeURIComponent(nom)}`);
@@ -111,6 +120,7 @@ function choisir(nom) {
   racine.querySelectorAll("main input").forEach((i) => (/** @type {HTMLInputElement} */ (i).value = ""));
   dessiner();
   scrollTo({ top: 0 });
+  if (nom === DIAGNOSTIC) diagnostic.ouvrir();
 }
 
 /** @param {Vue} vue */
@@ -118,6 +128,12 @@ function navigation(vue) {
   return el(
     "nav",
     { class: "profils", "aria-label": "Profils" },
+    el(
+      "button",
+      { "data-cle": "diagnostic", class: "onglet appel", "aria-current": choisi === DIAGNOSTIC && "page", onclick: () => choisir(DIAGNOSTIC) },
+      el("span", { class: "onglet-nom" }, "Un site ne marche pas ?"),
+      el("span", { class: "onglet-resume" }, "Trouver ce qui le bloque"),
+    ),
     el(
       "ul",
       {},
@@ -487,3 +503,4 @@ try {
   aviser(e instanceof Error ? e.message : String(e), true);
 }
 await donnees.lire();
+if (donnees.vue && choisi === DIAGNOSTIC) diagnostic.ouvrir();

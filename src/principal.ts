@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { lireConfiguration } from "./configuration.ts";
+import { Depannage } from "./depannage.ts";
 import { Moteur } from "./moteur.ts";
 import { preparer } from "./preparation.ts";
 import { creerServeur } from "./serveur.ts";
@@ -24,10 +25,13 @@ async function principal(commande = "demarrer"): Promise<void> {
     case "demarrer": {
       const urlTechnitium = adresseTechnitium();
       const moteur = new Moteur({ urlTechnitium, donnees, cheminJeton, cheminProfils, catalogues: join(RACINE, "configuration") });
-      const serveur = creerServeur(moteur, new Sessions(urlTechnitium), process.env["NOM_DNS"] ?? "DNS", join(RACINE, "web"));
+      const depannage = new Depannage(urlTechnitium, cheminJeton, process.env["ADRESSE_PAGE"]);
+      const services = { moteur, depannage, sessions: new Sessions(urlTechnitium), nom: process.env["NOM_DNS"] ?? "DNS" };
+      const serveur = creerServeur(services, join(RACINE, "web"));
       serveur.listen(PORT, () => console.log(`Page prête sur le port ${PORT}.`));
       moteur.demarrer();
-      for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => process.exit(0));
+      depannage.surveiller();
+      for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => void arreter(depannage));
       return;
     }
     case "preparer": {
@@ -47,6 +51,12 @@ async function principal(commande = "demarrer"): Promise<void> {
       console.log(AIDE);
       if (commande !== "aide") process.exitCode = 2;
   }
+}
+
+/** Coupe un dépannage en cours. S'il échoue ou traîne, le prochain démarrage s'en charge. */
+async function arreter(depannage: Depannage): Promise<void> {
+  if (depannage.enCours) await Promise.race([depannage.arreter().catch(() => undefined), new Promise((r) => setTimeout(r, 3_000))]);
+  process.exit(0);
 }
 
 function adresseTechnitium(): string {

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chargerApplications, fusionnerCatalogue } from "./applications.ts";
 import { lireConfiguration } from "./configuration.ts";
+import { Diagnostic, type Verdict } from "./diagnostic.ts";
 import { ErreurSaisie } from "./erreurs.ts";
 import { ecrireEtat, lireEtat, type Etat } from "./etat.ts";
 import { bloqueesParHoraire, construireVue, memeBlocage, reconcilier, type Vue } from "./filtrage.ts";
@@ -39,6 +40,7 @@ export class Moteur {
   readonly #listes: Liste[];
   readonly #modeles: Modele[];
   #file: Promise<unknown> = Promise.resolve();
+  readonly #diagnostic = new Diagnostic();
   #prochainCatalogue = 0;
   #alerte: string | undefined = "Les horaires démarrent.";
 
@@ -62,6 +64,12 @@ export class Moteur {
 
   lire(dns: Technitium): Promise<VueActuelle> {
     return this.#aSonTour(async () => this.#vue(await lireBlocage(dns), lireEtat(this.#cheminEtat)));
+  }
+
+  /** Sort de chaque domaine, pour tous les profils ou ceux demandés. Hors file : lire les listes peut prendre du temps. */
+  async expliquer(dns: Technitium, domaines: string[], profils?: string[]): Promise<Verdict[][]> {
+    const { config, etat } = await this.#aSonTour(async () => ({ config: await lireBlocage(dns), etat: lireEtat(this.#cheminEtat) }));
+    return this.#diagnostic.expliquer({ config, etat, catalogue: this.#listes }, domaines, profils);
   }
 
   modifier(dns: Technitium, version: string, changer: (t: Travail) => void): Promise<VueActuelle> {

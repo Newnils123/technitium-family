@@ -70,7 +70,7 @@ export function urlDeListe(entree: unknown): string {
   return typeof entree === "string" ? entree : String((entree as { url?: unknown }).url);
 }
 
-function listesDuGroupe(g: GroupeBlocage): Liste[] {
+export function listesDuGroupe(g: GroupeBlocage): Liste[] {
   return (["adblock", "domaines"] as const).flatMap((format) =>
     ((g[CHAMP[format]] as unknown[] | undefined) ?? []).map(urlDeListe).map((url) => ({ nom: nomParDefaut(url), url, format })),
   );

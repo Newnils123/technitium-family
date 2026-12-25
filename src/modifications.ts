@@ -30,6 +30,19 @@ export function creerProfil(t: Travail, brut: unknown): void {
   if (o["modele"] !== undefined) appliquerModele(t, nom, o);
 }
 
+/** Autorise un site dans plusieurs profils d'un coup. Il quitte leurs sites bloqués à la main. */
+export function autoriserSite(t: Travail, brut: unknown): void {
+  const o = objet(brut, "site");
+  const domaine = normaliserDomaine(texte(o["domaine"], "site"));
+  const noms = textes(o["profils"], "profils");
+  if (noms.length === 0) throw new ErreurSaisie("choisir au moins un profil");
+  for (const g of noms.map((nom) => trouverGroupe(t, nom))) {
+    const manuels = new Set(sitesManuels(g, t.etat));
+    g.blocked = (g.blocked ?? []).filter((d) => d !== domaine || !manuels.has(d));
+    g.allowed = [...new Set([...(g.allowed ?? []), domaine])];
+  }
+}
+
 /** Remplace les listes et les applications du profil. Appareils, horaires et sites ne changent pas. */
 export function appliquerModele(t: Travail, nom: string, brut: unknown): void {
   const cle = texte(objet(brut, "demande")["modele"], "modèle");

@@ -2,15 +2,19 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import { objet, texte } from "./configuration.ts";
+import { CHEMIN_RELEVE, type Depannage } from "./depannage.ts";
+import { normaliserDomaine } from "./domaines.ts";
 import { ErreurSaisie } from "./erreurs.ts";
 import * as m from "./modifications.ts";
 import type { Moteur } from "./moteur.ts";
 import type { Sessions } from "./sessions.ts";
-import { RefusTechnitium } from "./technitium.ts";
+import { RefusTechnitium, type Technitium } from "./technitium.ts";
 
 // Le préfixe __Host- impose HTTPS et lie le témoin à ce seul nom de site.
 const TEMOIN = "__Host-famille";
 const TAILLE_MAX = 512 * 1024;
+/** Un relevé regroupe 10 secondes de demandes DNS de toute la maison. */
+const TAILLE_RELEVE = 16 * 1024 * 1024;
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -33,6 +37,7 @@ type Modification = (t: m.Travail, corps: unknown, id: string) => void;
 
 /** « MÉTHODE ressource », suivie de « /: » quand un identifiant est attendu. */
 const MODIFICATIONS: Record<string, Modification> = {
+  "POST autorisations": (t, corps) => m.autoriserSite(t, corps),
   "POST profils": (t, corps) => m.creerProfil(t, corps),
   "PUT profils/:": (t, corps, id) => m.modifierProfil(t, id, corps),
   "DELETE profils/:": (t, _, id) => m.supprimerProfil(t, id),
@@ -48,13 +53,20 @@ const MODIFICATIONS: Record<string, Modification> = {
   "DELETE listes": (t, corps) => m.supprimerListe(t, corps),
 };
 
-export function creerServeur(moteur: Moteur, sessions: Sessions, nom: string, dossierPage: string): Server {
+export interface Services {
+  moteur: Moteur;
+  sessions: Sessions;
+  depannage: Depannage;
+  nom: string;
+}
+
+export function creerServeur(services: Services, dossierPage: string): Server {
   const page = lirePage(dossierPage);
   return createServer((req, res) => {
     for (const [cle, valeur] of Object.entries(PROTECTIONS)) res.setHeader(cle, valeur);
     const chemin = (req.url ?? "/").split("?")[0] ?? "/";
     if (chemin.startsWith("/api/")) {
-      repondre(moteur, sessions, nom, req, res, chemin.slice(5)).catch((e: unknown) => echouer(res, e));
+      repondre(services, req, res, chemin.slice(5)).catch((e: unknown) => echouer(res, e));
       return;
     }
     const fichier = page.get(chemin === "/" ? "/index.html" : chemin);
@@ -66,7 +78,7 @@ export function creerServeur(moteur: Moteur, sessions: Sessions, nom: string, do
   });
 }
 
-async function repondre(moteur: Moteur, sessions: Sessions, nom: string, req: IncomingMessage, res: ServerResponse, chemin: string): Promise<void> {
+async function repondre({ moteur, sessions, depannage, nom }: Services, req: IncomingMessage, res: ServerResponse, chemin: string): Promise<void> {
   const [ressource = "", id] = chemin.split("/").map(decoder);
   const idSession = lireTemoin(req);
 
@@ -83,6 +95,11 @@ async function repondre(moteur: Moteur, sessions: Sessions, nom: string, req: In
     return envoyer(res, {});
   }
 
+  if (req.method === "POST" && chemin === CHEMIN_RELEVE) {
+    depannage.recevoir(req.headers.authorization, await lireCorps(req, TAILLE_RELEVE));
+    return envoyer(res, {});
+  }
+
   const dns = sessions.trouver(idSession);
   if (!dns) throw new ErreurSaisie("Se connecter pour continuer.", 401);
   if (req.method === "POST" && chemin === "deconnexion") {
@@ -92,11 +109,39 @@ async function repondre(moteur: Moteur, sessions: Sessions, nom: string, req: In
   }
   if (req.method === "GET" && chemin === "etat") return envoyer(res, await moteur.lire(dns));
 
+  if (req.method === "POST" && chemin === "diagnostic") {
+    const domaine = normaliserDomaine(texte(objet(await lireCorps(req), "demande")["domaine"], "site"));
+    const [verdicts] = await moteur.expliquer(dns, [domaine]);
+    return envoyer(res, { domaine, verdicts });
+  }
+  if (ressource === "depannage" && id === undefined) {
+    if (req.method === "POST") {
+      await exigerModification(dns);
+      await depannage.demarrer(dns, texte(objet(await lireCorps(req), "demande")["profil"], "profil"));
+    } else if (req.method === "DELETE") {
+      await exigerModification(dns);
+      await depannage.arreter();
+    } else if (req.method !== "GET") throw new ErreurSaisie("Adresse inconnue.", 404);
+    return envoyer(res, await lireDepannage(moteur, depannage, dns));
+  }
+
   const changer = MODIFICATIONS[`${req.method} ${ressource}${id === undefined ? "" : "/:"}`];
   if (!changer) throw new ErreurSaisie("Adresse inconnue.", 404);
-  if (!(await dns.peutModifier())) throw new ErreurSaisie("Ce compte peut voir les réglages, pas les modifier.", 403);
+  await exigerModification(dns);
   const { version, valeur } = objet(await lireCorps(req), "demande");
   envoyer(res, await moteur.modifier(dns, texte(version, "version"), (t) => changer(t, valeur, id ?? "")));
+}
+
+async function exigerModification(dns: Technitium): Promise<void> {
+  if (!(await dns.peutModifier())) throw new ErreurSaisie("Ce compte peut voir les réglages, pas les modifier.", 403);
+}
+
+/** Les refus en cours, chacun avec sa raison d'après les réglages du moment. */
+async function lireDepannage(moteur: Moteur, depannage: Depannage, dns: Technitium): Promise<unknown> {
+  const { disponible, enCours } = depannage;
+  if (!enCours) return { disponible };
+  const verdicts = await moteur.expliquer(dns, enCours.refus.map((r) => r.domaine), [enCours.profil]);
+  return { disponible, enCours: { ...enCours, refus: enCours.refus.map((r, i) => ({ ...r, verdict: verdicts[i]?.[0] })) } };
 }
 
 /** Refuse les demandes lancées par un autre site, en plus du témoin SameSite. */
@@ -106,12 +151,12 @@ function verifierOrigine(req: IncomingMessage): void {
   if ((site !== undefined && site !== "same-origin") || !json) throw new ErreurSaisie("Demande refusée.", 403);
 }
 
-async function lireCorps(req: IncomingMessage): Promise<unknown> {
+async function lireCorps(req: IncomingMessage, maximum = TAILLE_MAX): Promise<unknown> {
   const morceaux: Buffer[] = [];
   let taille = 0;
   for await (const morceau of req as AsyncIterable<Buffer>) {
     taille += morceau.length;
-    if (taille > TAILLE_MAX) throw new ErreurSaisie("Demande trop volumineuse.", 413);
+    if (taille > maximum) throw new ErreurSaisie("Demande trop volumineuse.", 413);
     morceaux.push(morceau);
   }
   try {
