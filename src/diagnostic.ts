@@ -19,6 +19,8 @@ export interface Verdict {
   etat: "bloque" | "autorise" | "libre" | "sans-filtrage";
   /** Pourquoi le site est bloqué, ou la règle qui l'autorise. */
   raisons: Raison[];
+  /** Alias DNS du site qui a déclenché la règle, si ce n'est pas le site lui-même. */
+  alias?: string;
   /** Listes qui n'ont pas pu être lues : le verdict peut être incomplet. */
   illisibles: string[];
 }
@@ -40,6 +42,18 @@ export class Diagnostic {
     const listes = new Map(listesConnues(config, etat, catalogue).map((l) => [l.url, l]));
     const maintenant = new Date();
     return domaines.map((d) => groupes.map((g) => juger(d, g, etat, listes, index, maintenant)));
+  }
+
+  /** Each chain is a name followed by its aliases. As in Technitium, the first name with a rule decides. */
+  async expliquerChaines(contexte: Contexte, chaines: string[][], profil: string): Promise<Verdict[]> {
+    const noms = [...new Set(chaines.flat())];
+    const verdicts = new Map((await this.expliquer(contexte, noms, [profil])).map((v, i) => [noms[i], v[0]]));
+    return chaines.map((chaine) => {
+      const rang = chaine.findIndex((nom) => !["libre", undefined].includes(verdicts.get(nom)?.etat));
+      const nom = chaine[Math.max(rang, 0)];
+      const v = verdicts.get(nom) ?? { profil, etat: "libre", raisons: [], illisibles: [] };
+      return rang > 0 && nom ? { ...v, alias: nom } : v;
+    });
   }
 }
 

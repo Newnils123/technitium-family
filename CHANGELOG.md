@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.4.0
+
+- Le dépannage en direct lève le filtrage du profil pendant 5 minutes et montre tout ce qu'il aurait
+  bloqué : les sites demandés après une redirection apparaissent aussi. La liste *Menaces* reste active.
+- Les alias DNS sont suivis, comme le fait Technitium.
+
 ## 0.3.0
 
 - Nouvel onglet « Un site ne marche pas ? » : la règle qui bloque un site, et un bouton pour l'autoriser.

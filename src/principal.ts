@@ -25,7 +25,7 @@ async function principal(commande = "demarrer"): Promise<void> {
     case "demarrer": {
       const urlTechnitium = adresseTechnitium();
       const moteur = new Moteur({ urlTechnitium, donnees, cheminJeton, cheminProfils, catalogues: join(RACINE, "configuration") });
-      const depannage = new Depannage(urlTechnitium, cheminJeton, process.env["ADRESSE_PAGE"]);
+      const depannage = new Depannage(moteur, urlTechnitium, cheminJeton, process.env["ADRESSE_PAGE"]);
       const services = { moteur, depannage, sessions: new Sessions(urlTechnitium), nom: process.env["NOM_DNS"] ?? "DNS" };
       const serveur = creerServeur(services, join(RACINE, "web"));
       serveur.listen(PORT, () => console.log(`Page prête sur le port ${PORT}.`));

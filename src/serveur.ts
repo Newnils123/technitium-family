@@ -96,7 +96,8 @@ async function repondre({ moteur, sessions, depannage, nom }: Services, req: Inc
   }
 
   if (req.method === "POST" && chemin === CHEMIN_RELEVE) {
-    depannage.recevoir(req.headers.authorization, await lireCorps(req, TAILLE_RELEVE));
+    // Technitium n'attend pas le tri : lire une liste peut prendre du temps.
+    depannage.recevoir(req.headers.authorization, await lireCorps(req, TAILLE_RELEVE)).catch((e: unknown) => console.error(`Dépannage : ${String(e)}`));
     return envoyer(res, {});
   }
 
@@ -140,8 +141,8 @@ async function exigerModification(dns: Technitium): Promise<void> {
 async function lireDepannage(moteur: Moteur, depannage: Depannage, dns: Technitium): Promise<unknown> {
   const { disponible, enCours } = depannage;
   if (!enCours) return { disponible };
-  const verdicts = await moteur.expliquer(dns, enCours.refus.map((r) => r.domaine), [enCours.profil]);
-  return { disponible, enCours: { ...enCours, refus: enCours.refus.map((r, i) => ({ ...r, verdict: verdicts[i]?.[0] })) } };
+  const verdicts = await moteur.expliquerChaines(dns, enCours.refus.map((r) => [r.domaine, ...r.alias]), enCours.profil);
+  return { disponible, enCours: { ...enCours, refus: enCours.refus.map((r, i) => ({ ...r, verdict: verdicts[i] })) } };
 }
 
 /** Refuse les demandes lancées par un autre site, en plus du témoin SameSite. */

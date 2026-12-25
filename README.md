@@ -17,7 +17,8 @@ Tout se règle sur une seule page, avec son compte Technitium. Pour chaque profi
 Un onglet « Un site ne marche pas ? » explique les blocages :
 
 - **Vérifier un site** : la règle qui le bloque dans chaque profil, et un bouton pour l'autoriser ;
-- **Dépanner en direct** : pendant 5 minutes, les sites refusés aux appareils d'un profil.
+- **Dépanner en direct** : lève le filtrage d'un profil pendant 5 minutes et montre tout ce qu'il aurait
+  bloqué, y compris après une redirection. La liste *Menaces* reste active si le profil l'utilise.
 
 Un seul programme sans dépendance sert la page et applique les horaires. Il parle directement à
 Technitium, qui reste la référence : un changement fait dans sa console apparaît aussi ici.
@@ -80,9 +81,9 @@ Ce programme n'enregistre ni requêtes DNS, ni accès à sa page.
 
 Le dépannage en direct est la seule exception, et rien n'en est écrit sur le disque. Une fois lancé par
 une personne qui peut modifier les réglages, Technitium envoie toutes ses requêtes à ce programme
-pendant 5 minutes au plus. Il garde en mémoire les seuls refus du profil choisi, puis les efface. Les
-personnes connectées à la page voient cette liste. L'envoi est coupé à la fin, et recoupé chaque
-minute s'il restait actif après une panne. Les dernières secondes de requêtes peuvent rester dans la
+pendant 5 minutes au plus. Il garde en mémoire les seuls sites que le profil choisi aurait bloqués, puis les efface. Les
+personnes connectées à la page voient cette liste. À la fin, l'envoi est coupé et
+le filtrage rétabli. Après une panne, ce programme le refait dès son redémarrage. Les dernières secondes de requêtes peuvent rester dans la
 mémoire de Technitium jusqu'à la séance suivante, où elles sont ignorées, ou son redémarrage.
 
 N'installez pas les applications *Query Logs* de Technitium si vous voulez que cela reste vrai.
@@ -98,6 +99,9 @@ N'installez pas les applications *Query Logs* de Technitium si vous voulez que c
   supprimer ce compte dans Technitium et ce fichier.
 - Avant chaque modification, l'ancien réglage est copié dans `/data/sauvegardes` (30 copies gardées).
 - Si ce conteneur s'arrête, le DNS et les blocages en place continuent. Seuls les horaires se figent.
+- Pendant un dépannage en direct, tous les appareils du profil sont sans filtrage, liste *Menaces* à part.
+  Technitium montre alors un groupe « Dépannage en direct : … ». Si ce conteneur s'arrête à ce moment et
+  ne redémarre pas, le filtrage reste levé : rendre ses réseaux au profil dans Technitium.
 
 Un filtre DNS ne voit pas l'intérieur des pages, et n'agit ni en 4G ni à travers un VPN inconnu
 des listes. Il complète un bloqueur comme uBlock Origin, sans le remplacer.

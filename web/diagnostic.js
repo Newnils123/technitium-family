@@ -120,7 +120,7 @@ export class PageDiagnostic {
     return el(
       "div",
       { class: "direct" },
-      el("p", { class: "aide" }, "Montre pendant 5 minutes ce qui est refusé aux appareils d'un profil. Rien n'est enregistré : tout s'efface à la fin."),
+      el("p", { class: "aide" }, "Lève le filtrage d'un profil pendant 5 minutes et montre tout ce qu'il aurait bloqué, redirections comprises. Seule la liste Menaces reste active. Rien n'est enregistré : tout s'efface à la fin."),
       el(
         "form",
         { class: "ajout", onsubmit: (/** @type {Event} */ e) => { e.preventDefault(); void this.#envoyer("POST", { profil: choix.value }); } },
@@ -141,12 +141,12 @@ export class PageDiagnostic {
       el(
         "div",
         { class: "ligne-titre" },
-        el("p", { class: "resume" }, icone("horloge"), ` ${s.profil} : encore ${accorder(reste, "minute", "minutes")}`),
-        el("button", { class: "bouton", onclick: () => this.#envoyer("DELETE") }, "Arrêter"),
+        el("p", { class: "resume" }, icone("horloge"), ` Filtrage levé pour ${s.profil}, encore ${accorder(reste, "minute", "minutes")}`),
+        el("button", { class: "bouton", onclick: () => this.#envoyer("DELETE") }, "Rétablir le filtrage"),
       ),
-      el("p", { class: "aide" }, "Rouvrir maintenant le site ou l'application sur l'appareil. Les refus arrivent toutes les 10 secondes environ."),
+      el("p", { class: "aide" }, "Attendre 30 secondes, puis rouvrir le site ou l'application sur l'appareil et aller jusqu'au bout. La liste se complète toutes les 10 secondes environ."),
       s.refus.length === 0
-        ? el("p", { class: "vide", role: "status" }, "Aucun refus pour l'instant.")
+        ? el("p", { class: "vide", role: "status" }, "Rien à signaler pour l'instant.")
         : el(
             "ul",
             { class: "refus" },
@@ -154,7 +154,7 @@ export class PageDiagnostic {
               const appareil = `${notes.get(r.appareil) || r.appareil}, ${accorder(r.nombre, "fois", "fois")}`;
               const autorise = r.verdict?.etat === "autorise";
               const action = !autorise && this.#bouton(r.domaine, r.verdict ?? { profil: s.profil, raisons: [] });
-              return ligne(r.domaine, appareil, r.verdict, action, autorise ? "Autorisé" : "Refusé");
+              return ligne(r.domaine, appareil, r.verdict, action, autorise ? "Autorisé" : r.refuse ? "Refusé" : "Bloqué d'habitude");
             }),
           ),
     );
@@ -179,7 +179,8 @@ export class PageDiagnostic {
 
   /** @param {Direct} direct */
   #recevoir(direct) {
-    if (this.#direct?.enCours && !direct.enCours) aviser("Dépannage terminé, tout est effacé");
+    if (this.#direct?.enCours && !direct.enCours) aviser("Filtrage rétabli, tout est effacé");
+    const change = Boolean(this.#direct?.enCours) !== Boolean(direct.enCours);
     this.#direct = direct;
     clearTimeout(this.#minuterie);
     if (direct.enCours) {
@@ -187,14 +188,16 @@ export class PageDiagnostic {
       this.#minuterie = window.setTimeout(() => void this.#relever(), RELEVE);
     }
     this.dessiner();
+    // L'avertissement en haut de page suit le filtrage.
+    if (change) void this.donnees.lire();
   }
 
   /* ---------- Autoriser ---------- */
 
-  /** Une application ou un site ajouté à la main vise un domaine entier : l'autoriser aussi en entier. @param {string} domaine @param {Pick<Verdict, "profil" | "raisons">} v */
+  /** Une application ou un site ajouté à la main vise un domaine entier : l'autoriser aussi en entier. @param {string} domaine @param {Pick<Verdict, "profil" | "raisons" | "alias">} v */
   #bouton(domaine, v) {
-    const regle = v.raisons.find((r) => r.sorte !== "liste");
-    const cible = regle?.domaine ?? domaine;
+    const regle = !v.alias && v.raisons.find((r) => r.sorte !== "liste");
+    const cible = regle ? regle.domaine : domaine;
     return el(
       "button",
       { class: "bouton", "data-cle": `autoriser ${v.profil} ${domaine}`, "aria-label": `Autoriser ${cible} pour ${v.profil}`, onclick: () => this.#autoriser(cible, [v.profil]) },
@@ -217,7 +220,7 @@ const ETATS = { bloque: "Bloqué", autorise: "Autorisé", libre: "Passe", "sans-
 function ligne(titre, detail, v, action, etat = v ? ETATS[v.etat] : "Refusé") {
   return el(
     "li",
-    { class: etat === "Bloqué" || etat === "Refusé" ? "bloque" : "" },
+    { class: etat.startsWith("Bloqué") || etat === "Refusé" ? "bloque" : "" },
     el("div", { class: "refus-texte" }, el("strong", {}, titre), detail && el("small", {}, detail)),
     el("div", { class: "refus-texte" }, el("span", {}, etat), el("small", {}, v ? expliquer(v) : "")),
     action,
@@ -237,5 +240,6 @@ function expliquer(v) {
     horaire: `Application ${premiere.nom}, bloquée à cette heure`,
     liste: `Liste ${premiere.nom}${premiere.categorie && premiere.categorie !== premiere.nom ? ` (${premiere.categorie})` : ""}`,
   };
-  return `${textes[premiere.sorte]}${autres.length > 0 ? `, et ${accorder(autres.length, "autre règle", "autres règles")}` : ""}.${incomplet}`;
+  const alias = v.alias ? `Redirigé vers ${v.alias}. ` : "";
+  return `${alias}${textes[premiere.sorte]}${autres.length > 0 ? `, et ${accorder(autres.length, "autre règle", "autres règles")}` : ""}.${incomplet}`;
 }

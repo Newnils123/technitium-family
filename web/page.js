@@ -91,6 +91,7 @@ function dessiner() {
       el("p", { class: "heure" }, `Heure du serveur : ${texteHeure(vue.heure.minutes)}`),
       el("button", { class: "bouton discret", onclick: seDeconnecter }, "Se déconnecter"),
     ),
+    ...(vue.leve ? [el("p", { class: "alerte", role: "status" }, `Dépannage en cours : le filtrage de ${vue.leve} est levé.`)] : []),
     ...(vue.alerte ? [el("p", { class: "alerte", role: "alert" }, vue.alerte)] : []),
     el(
       "div",

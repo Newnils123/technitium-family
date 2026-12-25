@@ -2,10 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chargerApplications, fusionnerCatalogue } from "./applications.ts";
 import { lireConfiguration } from "./configuration.ts";
-import { Diagnostic, type Verdict } from "./diagnostic.ts";
+import { Diagnostic, type Contexte, type Verdict } from "./diagnostic.ts";
 import { ErreurSaisie } from "./erreurs.ts";
 import { ecrireEtat, lireEtat, type Etat } from "./etat.ts";
 import { bloqueesParHoraire, construireVue, memeBlocage, reconcilier, type Vue } from "./filtrage.ts";
+import { lever, retablir } from "./levee.ts";
 import { chargerListes, chargerModeles, type Liste, type Modele } from "./listes.ts";
 import { enregistrerHoraire, type Travail } from "./modifications.ts";
 import { ecrireBlocage, lireBlocage, type ConfigurationBlocage } from "./profils.ts";
@@ -13,6 +14,8 @@ import { sauvegarder } from "./sauvegardes.ts";
 import { Technitium } from "./technitium.ts";
 
 const MINUTE = 60_000;
+/** Gardée même quand le filtrage est levé. */
+const LISTE_VITALE = "menaces";
 const SEMAINE = 7 * 24 * 60 * MINUTE;
 
 export interface ReglagesMoteur {
@@ -29,6 +32,8 @@ export interface VueActuelle extends Vue {
   /** Applications qu'un horaire bloque à cet instant, par profil. */
   enCours: Record<string, string[]>;
   heure: { jour: number; minutes: number };
+  /** Profil dont le filtrage est levé pour un dépannage. */
+  leve?: string;
   /** Raison pour laquelle les horaires ne tournent pas, sinon absente. */
   alerte?: string;
 }
@@ -41,6 +46,7 @@ export class Moteur {
   readonly #modeles: Modele[];
   #file: Promise<unknown> = Promise.resolve();
   readonly #diagnostic = new Diagnostic();
+  #levee: { profil: string; fin: number } | undefined;
   #prochainCatalogue = 0;
   #alerte: string | undefined = "Les horaires démarrent.";
 
@@ -63,18 +69,47 @@ export class Moteur {
   }
 
   lire(dns: Technitium): Promise<VueActuelle> {
-    return this.#aSonTour(async () => this.#vue(await lireBlocage(dns), lireEtat(this.#cheminEtat)));
+    return this.#aSonTour(async () => this.#vue(retablir(await lireBlocage(dns)), lireEtat(this.#cheminEtat)));
   }
 
   /** Sort de chaque domaine, pour tous les profils ou ceux demandés. Hors file : lire les listes peut prendre du temps. */
   async expliquer(dns: Technitium, domaines: string[], profils?: string[]): Promise<Verdict[][]> {
-    const { config, etat } = await this.#aSonTour(async () => ({ config: await lireBlocage(dns), etat: lireEtat(this.#cheminEtat) }));
-    return this.#diagnostic.expliquer({ config, etat, catalogue: this.#listes }, domaines, profils);
+    return this.#diagnostic.expliquer(await this.#contexte(dns), domaines, profils);
+  }
+
+  /** What a profile normally does with each name and the aliases it leads to. */
+  async expliquerChaines(dns: Technitium, chaines: string[][], profil: string): Promise<Verdict[]> {
+    return this.#diagnostic.expliquerChaines(await this.#contexte(dns), chaines, profil);
+  }
+
+  /** Lifts the filtering of a profile until `fin`. Returns the networks of every profile. */
+  lever(dns: Technitium, profil: string, fin: number): Promise<Record<string, string>> {
+    return this.#aSonTour(async () => {
+      const pose = await lireBlocage(dns);
+      const config = retablir(pose);
+      if (!config.groups.some((g) => g.name === profil)) throw new ErreurSaisie(`le profil « ${profil} » n'existe plus`, 404);
+      this.#levee = { profil, fin };
+      await this.#poser(dns, pose, config);
+      return config.networkGroupMap;
+    });
+  }
+
+  retablir(dns: Technitium): Promise<void> {
+    return this.#aSonTour(async () => {
+      this.#levee = undefined;
+      const pose = await lireBlocage(dns);
+      await this.#poser(dns, pose, retablir(pose));
+    });
+  }
+
+  #contexte(dns: Technitium): Promise<Contexte> {
+    return this.#aSonTour(async () => ({ config: retablir(await lireBlocage(dns)), etat: lireEtat(this.#cheminEtat), catalogue: this.#listes }));
   }
 
   modifier(dns: Technitium, version: string, changer: (t: Travail) => void): Promise<VueActuelle> {
     return this.#aSonTour(async () => {
-      const config = await lireBlocage(dns);
+      const pose = await lireBlocage(dns);
+      const config = retablir(pose);
       const etat = lireEtat(this.#cheminEtat);
       if (construireVue(config, etat, this.#listes, this.#modeles).version !== version) {
         throw new ErreurSaisie("Les réglages ont changé entre-temps. La page est à jour, recommencer la modification.", 409);
@@ -82,7 +117,7 @@ export class Moteur {
       const t: Travail = { config: structuredClone(config), etat: structuredClone(etat), catalogue: this.#listes, modeles: this.#modeles };
       changer(t);
       sauvegarder(join(this.#r.donnees, "sauvegardes"), { config, etat });
-      return this.#vue(...(await this.#enregistrer(dns, config, etat, t)));
+      return this.#vue(...(await this.#enregistrer(dns, pose, etat, t)));
     });
   }
 
@@ -93,9 +128,9 @@ export class Moteur {
       if (existsSync(this.#r.cheminJeton)) {
         const dns = new Technitium(this.#r.urlTechnitium, readFileSync(this.#r.cheminJeton, "utf8").trim());
         await this.#aSonTour(async () => {
-          const config = await lireBlocage(dns);
+          const pose = await lireBlocage(dns);
           const etat = lireEtat(this.#cheminEtat);
-          await this.#enregistrer(dns, config, etat, { config, etat });
+          await this.#enregistrer(dns, pose, etat, { config: retablir(pose), etat });
         });
       } else {
         alerte = "Les horaires sont à l'arrêt : lancer « famille preparer ».";
@@ -142,23 +177,37 @@ export class Moteur {
     }
   }
 
-  async #enregistrer(dns: Technitium, avant: ConfigurationBlocage, etatAvant: Etat, t: Pick<Travail, "config" | "etat">): Promise<[ConfigurationBlocage, Etat]> {
+  /** @param pose configuration en place dans Technitium, levée comprise */
+  async #enregistrer(dns: Technitium, pose: ConfigurationBlocage, etatAvant: Etat, t: Pick<Travail, "config" | "etat">): Promise<[ConfigurationBlocage, Etat]> {
     const apres = reconcilier(t.config, t.etat, new Date());
-    if (!memeBlocage(avant, apres.config)) {
+    if (!memeBlocage(pose, this.#avecLevee(apres.config))) {
       // En cas de coupure entre les deux écritures, aucun domaine placé ici ne passe pour un ajout manuel.
       ecrireEtat(this.#cheminEtat, { ...etatAvant, appliques: reunir(etatAvant.appliques, apres.etat.appliques) });
-      await ecrireBlocage(dns, apres.config);
+      await this.#poser(dns, pose, apres.config);
     }
     if (JSON.stringify(apres.etat) !== JSON.stringify(lireEtat(this.#cheminEtat))) ecrireEtat(this.#cheminEtat, apres.etat);
     return [apres.config, apres.etat];
   }
 
+  async #poser(dns: Technitium, pose: ConfigurationBlocage, voulue: ConfigurationBlocage): Promise<void> {
+    const config = this.#avecLevee(voulue);
+    if (!memeBlocage(pose, config)) await ecrireBlocage(dns, config);
+  }
+
+  /** Once `fin` has passed, the next write or the next minute restores the filtering by itself. */
+  #avecLevee(config: ConfigurationBlocage): ConfigurationBlocage {
+    if (!this.#levee || Date.now() >= this.#levee.fin) return config;
+    return lever(config, this.#levee.profil, this.#listes.filter((l) => l.cle === LISTE_VITALE).map((l) => l.url));
+  }
+
   #vue(config: ConfigurationBlocage, etat: Etat): VueActuelle {
     const maintenant = new Date();
+    const leve = this.#levee && maintenant.getTime() < this.#levee.fin ? this.#levee.profil : undefined;
     return {
       ...construireVue(config, etat, this.#listes, this.#modeles),
       enCours: Object.fromEntries(config.groups.map((g) => [g.name, bloqueesParHoraire(etat, g.name, maintenant)])),
       heure: { jour: maintenant.getDay(), minutes: maintenant.getHours() * 60 + maintenant.getMinutes() },
+      ...(leve ? { leve } : {}),
       ...(this.#alerte ? { alerte: this.#alerte } : {}),
     };
   }

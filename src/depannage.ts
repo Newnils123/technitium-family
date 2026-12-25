@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { ErreurSaisie } from "./erreurs.ts";
-import { lireBlocage } from "./profils.ts";
+import type { Moteur } from "./moteur.ts";
 import { profilDe } from "./reseaux.ts";
 import { Technitium } from "./technitium.ts";
 
@@ -15,6 +15,10 @@ export const CHEMIN_RELEVE = "releve";
 
 export interface Refus {
   domaine: string;
+  /** Alias DNS derrière ce nom, dans l'ordre. */
+  alias: string[];
+  /** Vrai si Technitium l'a refusé malgré la levée du filtrage. */
+  refuse: boolean;
   appareil: string;
   nombre: number;
   dernier: number;
@@ -36,19 +40,24 @@ interface ConfigurationExport {
   [cle: string]: unknown;
 }
 
+type Filtrage = Pick<Moteur, "lever" | "retablir" | "expliquerChaines">;
+
 /**
- * Montre pendant 5 minutes les domaines refusés aux appareils d'un profil. Technitium les envoie ici
- * par son application « Log Exporter ». Tout reste en mémoire et disparaît à la fin : rien n'est écrit,
- * et les demandes des autres profils sont jetées dès leur arrivée.
+ * Lève pendant 5 minutes le filtrage d'un profil et montre ce qu'il aurait bloqué, pour voir aussi les
+ * sites demandés après le premier refus. Technitium envoie ses requêtes ici par son application
+ * « Log Exporter ». Seuls les sites qui seraient bloqués restent en mémoire, jusqu'à la fin : rien n'est
+ * écrit, et les demandes des autres profils sont jetées dès leur arrivée.
  */
 export class Depannage {
   readonly #urlTechnitium: string;
   readonly #cheminJeton: string;
   readonly #reception: string | undefined;
+  readonly #filtrage: Filtrage;
   #seance: Seance | undefined;
 
   /** @param adressePage adresse de cette page vue par Technitium ; sans elle, le dépannage est indisponible. */
-  constructor(urlTechnitium: string, cheminJeton: string, adressePage: string | undefined) {
+  constructor(filtrage: Filtrage, urlTechnitium: string, cheminJeton: string, adressePage: string | undefined) {
+    this.#filtrage = filtrage;
     this.#urlTechnitium = urlTechnitium;
     this.#cheminJeton = cheminJeton;
     this.#reception = adressePage && `${adressePage.replace(/\/+$/, "")}/api/${CHEMIN_RELEVE}`;
@@ -73,14 +82,21 @@ export class Depannage {
 
   async demarrer(dns: Technitium, profil: string): Promise<void> {
     if (!this.#reception) throw new ErreurSaisie("Le dépannage en direct demande la variable ADRESSE_PAGE.", 503);
-    const { groups, networkGroupMap } = await lireBlocage(dns);
-    if (!groups.some((g) => g.name === profil)) throw new ErreurSaisie(`le profil « ${profil} » n'existe plus`, 404);
+    // Sans ce compte, une panne laisserait le filtrage levé.
+    if (!this.#accesHoraires()) throw new ErreurSaisie("Lancer d'abord « famille preparer » : son compte rétablit le filtrage après une panne.", 503);
     const secret = randomBytes(32).toString("base64url");
-    await this.#regler(dns, secret);
-    this.#oublier();
     const debut = Date.now();
-    const minuterie = setTimeout(() => void this.arreter().catch((e: unknown) => console.error(`Dépannage : ${String(e)}`)), DUREE);
-    this.#seance = { profil, carte: networkGroupMap, secret: Buffer.from(secret), debut, fin: debut + DUREE, refus: new Map(), minuterie, dns };
+    await this.#regler(dns, secret);
+    let carte: Record<string, string>;
+    try {
+      carte = await this.#filtrage.lever(dns, profil, debut + DUREE);
+    } catch (e) {
+      await this.arreter();
+      throw e;
+    }
+    this.#oublier();
+    const minuterie = setTimeout(() => void this.arreter().catch((e: unknown) => console.error(`Dépannage : ${String(e)}`)), DUREE).unref();
+    this.#seance = { profil, carte, secret: Buffer.from(secret), debut, fin: debut + DUREE, refus: new Map(), minuterie, dns };
   }
 
   async arreter(): Promise<void> {
@@ -88,24 +104,43 @@ export class Depannage {
     this.#oublier();
     // Le compte des horaires reste valable si la personne s'est déconnectée entre-temps.
     const acces = this.#accesHoraires() ?? dns;
-    if (acces) await this.#regler(acces, undefined);
+    if (!acces) return;
+    try {
+      await this.#filtrage.retablir(acces);
+    } finally {
+      await this.#regler(acces, undefined);
+    }
   }
 
-  /** Demandes DNS envoyées par Technitium. */
-  recevoir(autorisation: string | undefined, corps: unknown): void {
+  /** Demandes DNS envoyées par Technitium. Refuse aussitôt un envoi sans le bon secret ; le tri suit. */
+  recevoir(autorisation: string | undefined, corps: unknown): Promise<void> {
     const s = this.#seance;
     const recu = Buffer.from(autorisation?.replace(/^Bearer /, "") ?? "");
     if (!s || recu.length !== s.secret.length || !timingSafeEqual(recu, s.secret)) throw new ErreurSaisie("Demande refusée.", 403);
     if (!Array.isArray(corps)) throw new ErreurSaisie("relevé : liste attendue");
-    for (const ligne of corps) {
-      const { domaine, appareil, quand = 0 } = lireRefus(ligne) ?? {};
-      // Technitium peut encore envoyer la fin d'une séance précédente.
-      if (!domaine || !appareil || quand < s.debut || profilDe(appareil, s.carte) !== s.profil) continue;
+    return this.#trier(s, corps);
+  }
+
+  /** Ne garde que ce que le profil bloque en temps normal, ou que Technitium a refusé. */
+  async #trier(s: Seance, lignes: unknown[]): Promise<void> {
+    // Technitium peut encore envoyer la fin d'une séance précédente.
+    const demandes = lignes.map(lireDemande).filter((d) => d !== undefined && d.quand >= s.debut && profilDe(d.appareil, s.carte) === s.profil) as Demande[];
+    if (demandes.length === 0) return;
+    const verdicts = await this.#filtrage.expliquerChaines(this.#accesHoraires() ?? s.dns, demandes.map((d) => [d.domaine, ...d.alias]), s.profil);
+    if (this.#seance !== s) return;
+    demandes.forEach(({ domaine, alias, appareil, quand, refuse }, i) => {
       const cle = `${appareil} ${domaine}`;
       const connu = s.refus.get(cle);
-      if (!connu && s.refus.size >= REFUS_MAX) continue;
-      s.refus.set(cle, { domaine, appareil, nombre: (connu?.nombre ?? 0) + 1, dernier: Math.max(quand, connu?.dernier ?? 0) });
-    }
+      if (!connu && ((!refuse && verdicts[i]?.etat !== "bloque") || s.refus.size >= REFUS_MAX)) return;
+      s.refus.set(cle, {
+        domaine,
+        appareil,
+        alias: alias.length > 0 ? alias : (connu?.alias ?? []),
+        refuse: quand >= (connu?.dernier ?? 0) ? refuse : connu?.refuse === true,
+        nombre: (connu?.nombre ?? 0) + 1,
+        dernier: Math.max(quand, connu?.dernier ?? 0),
+      });
+    });
   }
 
   #oublier(): void {
@@ -145,12 +180,29 @@ async function exportInstalle(dns: Technitium): Promise<boolean> {
   return apps.some((a) => a.name === EXPORT);
 }
 
-/** Une ligne de Log Exporter contient la demande en JSON dans « MessageTemplate ». Seuls les refus comptent. */
-function lireRefus(ligne: unknown): { domaine: string; appareil: string; quand: number } | undefined {
+interface Demande {
+  domaine: string;
+  alias: string[];
+  appareil: string;
+  quand: number;
+  refuse: boolean;
+}
+
+/** Une ligne de Log Exporter contient la demande en JSON dans « MessageTemplate ». */
+function lireDemande(ligne: unknown): Demande | undefined {
   try {
-    const d = JSON.parse((ligne as { MessageTemplate: string }).MessageTemplate) as { timestamp?: string; responseType?: string; clientIp?: string; question?: { questionName?: string } };
-    const domaine = d.question?.questionName?.toLowerCase().replace(/\.$/, "");
-    return d.responseType === "Blocked" && domaine && d.clientIp ? { domaine, appareil: d.clientIp, quand: Date.parse(d.timestamp ?? "") || 0 } : undefined;
+    const d = JSON.parse((ligne as { MessageTemplate: string }).MessageTemplate) as {
+      timestamp?: string;
+      responseType?: string;
+      clientIp?: string;
+      question?: { questionName?: string };
+      answers?: { recordType?: string; recordData?: string }[];
+    };
+    const nom = (n: string | undefined): string => n?.toLowerCase().replace(/\.$/, "") ?? "";
+    const domaine = nom(d.question?.questionName);
+    if (!domaine || !d.clientIp) return undefined;
+    const alias = (d.answers ?? []).filter((a) => a.recordType === "CNAME").map((a) => nom(a.recordData)).filter(Boolean);
+    return { domaine, alias, appareil: d.clientIp, quand: Date.parse(d.timestamp ?? "") || 0, refuse: d.responseType === "Blocked" };
   } catch {
     return undefined;
   }
