@@ -64,7 +64,7 @@ async function prepareScheduleAccess(dns: Technitium, tokenPath: string): Promis
     });
   }
   await dns.call("admin/permissions/set", { section: "Apps", userPermissions: await permissionsWithSchedules(dns) });
-  const { token } = await dns.call<{ token: string }>("admin/sessions/createToken", { user: SCHEDULE_ACCOUNT, tokenName: "technitium-familly" });
+  const { token } = await dns.call<{ token: string }>("admin/sessions/createToken", { user: SCHEDULE_ACCOUNT, tokenName: "technitium-family" });
   writeFileSync(tokenPath, token, { mode: 0o600 });
   return "Schedules: limited access created, active within a minute.";
 }

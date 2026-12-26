@@ -1,4 +1,4 @@
-# Technitium Familly
+# Technitium Family
 
 **Family DNS filtering for [Technitium DNS Server](https://technitium.com/dns/), set up with a mouse.**
 
@@ -62,8 +62,8 @@ reference: a change made in its console also appears here.
 1. Get the example files:
 
    ```sh
-   git clone https://github.com/Newnils123/technitium-familly.git
-   cd technitium-familly
+   git clone https://github.com/Newnils123/technitium-family.git
+   cd technitium-family
    cp compose.example.yml compose.yml
    cp config/profiles.example.json config/profiles.json
    ```
@@ -83,7 +83,7 @@ reference: a change made in its console also appears here.
 
    ```sh
    read -rs PASSWORD   # type the Technitium password, then Enter
-   printf %s "$PASSWORD" | docker compose exec -T technitium-familly family prepare
+   printf %s "$PASSWORD" | docker compose exec -T technitium-family family prepare
    unset PASSWORD
    ```
 
@@ -192,14 +192,14 @@ TypeScript. There is no build step and no run-time dependency.
 ```sh
 npm ci
 npm run check   # types and tests
-docker build -t technitium-familly:test .
+docker build -t technitium-family:test .
 ```
 
 To add a language, copy `web/french.js`, translate its values and choose it in `web/language.js`. A test
 checks that no French text is missing.
 
 To publish a version, merge into `main`, then push a `vX.Y.Z` tag. GitHub Actions checks, builds for
-amd64 and arm64, and publishes to `ghcr.io/newnils123/technitium-familly`.
+amd64 and arm64, and publishes to `ghcr.io/newnils123/technitium-family`.
 
 ## License
 
