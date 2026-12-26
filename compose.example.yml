@@ -1,6 +1,6 @@
 services:
-  technitium-familly:
-    image: ghcr.io/newnils123/technitium-familly:0.5
+  technitium-family:
+    image: ghcr.io/newnils123/technitium-family:0.5
     restart: unless-stopped
     read_only: true
     tmpfs: ["/tmp:mode=1777"]

@@ -5,7 +5,7 @@
 - SafeSearch: one switch per profile, for Google, Bing, DuckDuckGo, Brave, Ecosia, Qwant and Pixabay.
 - The page exists in English and French. It follows the browser, or the `PAGE_LANGUAGE` variable.
 - The code, configuration and documentation are now in English.
-- The project is now called Technitium Familly. The image is `ghcr.io/newnils123/technitium-familly`.
+- The project is now called Technitium Family. The image is `ghcr.io/newnils123/technitium-family`.
 
 **Coming from 0.4:** nothing to do. Data files are converted on the first start, and the old variables,
 commands, `profils.json` file and `/configuration` folder still work. Back up `/data` first: 0.4 cannot

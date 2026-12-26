@@ -1,7 +1,7 @@
 # One page and one program, without dependencies. Dependabot suggests Node updates.
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 
-LABEL org.opencontainers.image.title="Technitium Familly" \
+LABEL org.opencontainers.image.title="Technitium Family" \
       org.opencontainers.image.description="Family DNS filtering for Technitium, set up with a mouse" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
