@@ -1,0 +1,20 @@
+services:
+  technitium-familly:
+    image: ghcr.io/newnils123/technitium-familly:0.5
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TECHNITIUM_URL: http://192.168.1.10:5380
+      # Optional, for live troubleshooting: address of this program as seen by Technitium.
+      # PAGE_URL: http://192.168.1.11:8080
+      DNS_NAME: Home DNS
+      TZ: Europe/Zurich
+    volumes:
+      - ./data:/data # must belong to user 1000
+      - ./config:/config:ro
+    # Put it behind an HTTPS reverse proxy: do not open this port to the whole network.
+    ports:
+      - "127.0.0.1:8080:8080"

@@ -1,111 +1,111 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { ErreurSaisie } from "./erreurs.ts";
+import { InputError } from "./errors.ts";
+import { migrateProfiles } from "./migration.ts";
 
-export interface Profil {
-  nom: string;
-  reseaux: string[];
-  listes: string[];
-  /** false : ce profil laisse tout passer. */
-  filtrage: boolean;
+export interface Profile {
+  name: string;
+  networks: string[];
+  lists: string[];
+  /** false: this profile lets everything through. */
+  filtering: boolean;
 }
 
-export interface Horaire {
-  nom: string;
-  actif: boolean;
-  profils: string[];
+export interface Schedule {
+  name: string;
+  active: boolean;
+  profiles: string[];
   applications: string[];
-  /** Jour où la plage commence. 0 = dimanche … 6 = samedi ; vide = tous les jours. */
-  jours: number[];
-  debut: string;
-  /** Antérieure ou égale au début : le lendemain. */
-  fin: string;
+  /** Day on which the time slot starts. 0 = Sunday … 6 = Saturday; empty = every day. */
+  days: number[];
+  start: string;
+  /** Earlier than or equal to the start: the next day. */
+  end: string;
 }
 
 export interface Configuration {
-  profils: Profil[];
-  horaires: Horaire[];
+  profiles: Profile[];
+  schedules: Schedule[];
 }
 
-export type Objet = Record<string, unknown>;
+export type Dictionary = Record<string, unknown>;
 
-const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Lit et vérifie le fichier de profils. Toute erreur nomme l'élément fautif. */
-export function lireConfiguration(chemin: string): Configuration {
-  return analyserConfiguration(JSON.parse(readFileSync(chemin, "utf8")));
+/** Reads and checks the profile file. Every error names the faulty item. */
+export function readConfiguration(path: string): Configuration {
+  return parseConfiguration(JSON.parse(readFileSync(path, "utf8")));
 }
 
-export function analyserConfiguration(brut: unknown): Configuration {
-  const racine = objet(brut, "configuration");
-  const catalogue = objet(racine["listes"] ?? {}, "listes");
-  const profils = tableau(racine["profils"], "profils").map((p) => analyserProfil(p, catalogue));
-  const noms = new Set(profils.map((p) => p.nom));
-  if (noms.size !== profils.length) throw new ErreurSaisie("deux profils portent le même nom");
+export function parseConfiguration(raw: unknown): Configuration {
+  let root = dictionary(raw, "configuration");
+  if ("profils" in root) root = migrateProfiles(root);
+  const catalog = dictionary(root["lists"] ?? {}, "lists");
+  const profiles = array(root["profiles"], "profiles").map((p) => parseProfile(p, catalog));
+  const names = new Set(profiles.map((p) => p.name));
+  if (names.size !== profiles.length) throw new InputError("two profiles have the same name");
 
-  const reseaux = profils.flatMap((p) => p.reseaux);
-  const double = reseaux.find((r, i) => reseaux.indexOf(r) !== i);
-  if (double) throw new ErreurSaisie(`le réseau ${double} est attribué à deux profils`);
+  const networks = profiles.flatMap((p) => p.networks);
+  const twice = networks.find((n, i) => networks.indexOf(n) !== i);
+  if (twice) throw new InputError("network {network} belongs to two profiles", { network: twice });
 
-  const horaires = tableau(racine["horaires"] ?? [], "horaires").map((h) => analyserHoraire(h, noms));
-  return { profils, horaires };
+  const schedules = array(root["schedules"] ?? [], "schedules").map((s) => parseSchedule(s, names));
+  return { profiles, schedules };
 }
 
-function analyserProfil(brut: unknown, catalogue: Objet): Profil {
-  const o = objet(brut, "profil");
-  const nom = texte(o["nom"], "nom du profil");
-  const reseaux = textes(o["reseaux"] ?? [], `réseaux de « ${nom} »`);
-  for (const r of reseaux) if (!estReseau(r)) throw new ErreurSaisie(`« ${nom} » : réseau invalide ${r}`);
-  const listes = textes(o["listes"] ?? [], `listes de « ${nom} »`).map((cle) => {
-    const url = catalogue[cle];
-    if (typeof url !== "string" || !url.startsWith("https://")) {
-      throw new ErreurSaisie(`« ${nom} » : la liste « ${cle} » n'est pas définie avec une adresse https`);
-    }
+function parseProfile(raw: unknown, catalog: Dictionary): Profile {
+  const o = dictionary(raw, "profile");
+  const name = text(o["name"], "profile name");
+  const networks = texts(o["networks"] ?? [], "networks");
+  for (const network of networks) if (!isNetwork(network)) throw new InputError("“{name}”: invalid network {network}", { name, network });
+  const lists = texts(o["lists"] ?? [], "lists").map((key) => {
+    const url = catalog[key];
+    if (typeof url !== "string" || !url.startsWith("https://")) throw new InputError("“{name}”: list “{key}” has no https address", { name, key });
     return url;
   });
-  return { nom, reseaux, listes, filtrage: o["filtrage"] !== false };
+  return { name, networks, lists, filtering: o["filtering"] !== false };
 }
 
-export function analyserHoraire(brut: unknown, connus: Set<string>): Horaire {
-  const o = objet(brut, "horaire");
-  const nom = texte(o["nom"], "nom de l'horaire");
-  const profils = textes(o["profils"], `profils de « ${nom} »`);
-  const inconnu = profils.find((p) => !connus.has(p));
-  if (inconnu) throw new ErreurSaisie(`« ${nom} » : profil inconnu « ${inconnu} »`);
-  const jours = tableau(o["jours"] ?? [], `jours de « ${nom} »`).map((j) => {
-    if (!Number.isInteger(j) || Number(j) < 0 || Number(j) > 6) throw new ErreurSaisie(`« ${nom} » : jour invalide ${String(j)}`);
-    return Number(j);
+export function parseSchedule(raw: unknown, known: Set<string>): Schedule {
+  const o = dictionary(raw, "schedule");
+  const name = text(o["name"], "schedule name");
+  const profiles = texts(o["profiles"], "profiles");
+  const unknown = profiles.find((p) => !known.has(p));
+  if (unknown) throw new InputError("“{name}”: unknown profile “{profile}”", { name, profile: unknown });
+  const days = array(o["days"] ?? [], "days").map((day) => {
+    if (!Number.isInteger(day) || Number(day) < 0 || Number(day) > 6) throw new InputError("“{name}”: invalid day {day}", { name, day: String(day) });
+    return Number(day);
   });
-  const debut = texte(o["debut"], `début de « ${nom} »`);
-  const fin = texte(o["fin"], `fin de « ${nom} »`);
-  if (!HEURE.test(debut) || !HEURE.test(fin)) throw new ErreurSaisie(`« ${nom} » : heures invalides`);
-  // Inactif par défaut : rien ne se bloque sans un geste volontaire.
-  return { nom, actif: o["actif"] === true, profils, applications: textes(o["applications"], `applications de « ${nom} »`), jours, debut, fin };
+  const start = text(o["start"], "start");
+  const end = text(o["end"], "end");
+  if (!TIME.test(start) || !TIME.test(end)) throw new InputError("“{name}”: invalid times", { name });
+  // Inactive by default: nothing gets blocked without a deliberate action.
+  return { name, active: o["active"] === true, profiles, applications: texts(o["applications"], "applications"), days, start, end };
 }
 
-/** Accepte la notation de Technitium : 10.0.0.0/24 ou [fd00::]/8. */
-export function estReseau(valeur: string): boolean {
-  const m = /^(?:\[([^\]]+)\]|([^/[\]]+))\/(\d{1,3})$/.exec(valeur);
+/** Accepts Technitium's notation: 10.0.0.0/24 or [fd00::]/8. */
+export function isNetwork(value: string): boolean {
+  const m = /^(?:\[([^\]]+)\]|([^/[\]]+))\/(\d{1,3})$/.exec(value);
   if (!m) return false;
-  const [adresse, version] = m[1] ? [m[1], 6] : [m[2] ?? "", 4];
-  return isIP(adresse) === version && Number(m[3]) <= (version === 6 ? 128 : 32);
+  const [address, version] = m[1] ? [m[1], 6] : [m[2] ?? "", 4];
+  return isIP(address) === version && Number(m[3]) <= (version === 6 ? 128 : 32);
 }
 
-export function objet(v: unknown, quoi: string): Objet {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new ErreurSaisie(`${quoi} : objet attendu`);
-  return v as Objet;
+export function dictionary(v: unknown, what: string): Dictionary {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new InputError("{what}: object expected", { what });
+  return v as Dictionary;
 }
 
-function tableau(v: unknown, quoi: string): unknown[] {
-  if (!Array.isArray(v)) throw new ErreurSaisie(`${quoi} : liste attendue`);
+function array(v: unknown, what: string): unknown[] {
+  if (!Array.isArray(v)) throw new InputError("{what}: list expected", { what });
   return v;
 }
 
-export function texte(v: unknown, quoi: string): string {
-  if (typeof v !== "string" || v.trim() === "") throw new ErreurSaisie(`${quoi} : texte attendu`);
+export function text(v: unknown, what: string): string {
+  if (typeof v !== "string" || v.trim() === "") throw new InputError("{what}: text expected", { what });
   return v.trim();
 }
 
-export function textes(v: unknown, quoi: string): string[] {
-  return tableau(v, quoi).map((x) => texte(x, quoi));
+export function texts(v: unknown, what: string): string[] {
+  return array(v, what).map((x) => text(x, what));
 }

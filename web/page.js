@@ -1,507 +1,489 @@
 // @ts-check
-/** @import { Vue, Profil, Application, Horaire } from "./donnees.js" */
+/** @import { View, Profile, Application, Schedule } from "./store.js" */
 
-import { demander, Donnees, ErreurServeur } from "./donnees.js";
-import { dialogueApplication, dialogueHoraire, dialogueListe, dialogueModele, dialogueNouveauProfil, dialogueRenommer, confirmer } from "./dialogues.js";
-import { PageDiagnostic } from "./diagnostic.js";
-import { accorder, aviser, el, icone, redessiner } from "./outils.js";
-import { bande, quand } from "./temps.js";
+import { DiagnosisPage } from "./diagnosis.js";
+import { applicationDialog, confirm, listDialog, newProfileDialog, renameDialog, scheduleDialog, templateDialog } from "./dialogs.js";
+import { el, icon, notify, redraw } from "./dom.js";
+import { chooseLanguage, count, t } from "./language.js";
+import { request, ServerError, Store } from "./store.js";
+import { band, when } from "./time.js";
 
-const racine = /** @type {HTMLElement} */ (document.getElementById("racine"));
-const PAR_DEFAUT = ["0.0.0.0/0", "[::]/0"];
-const REPOS = 10 * 60_000;
-/** Repère de la page de diagnostic dans l'adresse. */
-const DIAGNOSTIC = "/diagnostic";
+const root = /** @type {HTMLElement} */ (document.getElementById("root"));
+const DEFAULT_NETWORKS = ["0.0.0.0/0", "[::]/0"];
+const REST = 10 * 60_000;
+/** Mark of the diagnosis page in the address. */
+const DIAGNOSIS = "/diagnosis";
 
-let nomDns = "DNS";
-let choisi = decodeURIComponent(location.hash.slice(1));
-let recherche = "";
-let dernierGeste = Date.now();
+let dnsName = "DNS";
+let chosen = decodeURIComponent(location.hash.slice(1));
+let query = "";
+let lastAction = Date.now();
 
-const donnees = new Donnees({ dessiner, sortir: afficherConnexion });
-const diagnostic = new PageDiagnostic(donnees, dessiner);
+const store = new Store({ draw, leave: showSignIn });
+const diagnosis = new DiagnosisPage(store, draw);
 
-/* ---------- Connexion ---------- */
+/* ---------- Sign-in ---------- */
 
-function afficherConnexion() {
-  diagnostic.fermer();
+function showSignIn() {
+  diagnosis.close();
   document.querySelectorAll("dialog").forEach((d) => d.close());
-  const nom = /** @type {HTMLInputElement} */ (el("input", { id: "nom", autocomplete: "username", required: true, autocapitalize: "none", spellcheck: "false" }));
-  const passe = /** @type {HTMLInputElement} */ (el("input", { id: "passe", type: "password", autocomplete: "current-password", required: true }));
+  const user = /** @type {HTMLInputElement} */ (el("input", { id: "user", autocomplete: "username", required: true, autocapitalize: "none", spellcheck: "false" }));
+  const password = /** @type {HTMLInputElement} */ (el("input", { id: "password", type: "password", autocomplete: "current-password", required: true }));
   const code = /** @type {HTMLInputElement} */ (el("input", { id: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6 }));
-  const champCode = el("div", { class: "champ", hidden: true }, el("label", { for: "code" }, "Code à 6 chiffres"), code);
-  const erreur = el("p", { class: "erreur-champ", role: "alert" });
-  const bouton = /** @type {HTMLButtonElement} */ (el("button", { class: "bouton plein", type: "submit" }, "Se connecter"));
-  const entrer = async (/** @type {Event} */ e) => {
+  const codeField = el("div", { class: "field", hidden: true }, el("label", { for: "code" }, t("6-digit code")), code);
+  const error = el("p", { class: "field-error", role: "alert" });
+  const button = /** @type {HTMLButtonElement} */ (el("button", { class: "button solid", type: "submit" }, t("Sign in")));
+  const enter = async (/** @type {Event} */ e) => {
     e.preventDefault();
-    bouton.disabled = true;
-    erreur.textContent = "";
+    button.disabled = true;
+    error.textContent = "";
     try {
-      await demander("POST", "connexion", { utilisateur: nom.value, motDePasse: passe.value, code: code.value });
-      await donnees.lire();
-      if (choisi === DIAGNOSTIC) diagnostic.ouvrir();
+      await request("POST", "sign-in", { user: user.value, password: password.value, code: code.value });
+      await store.read();
+      if (chosen === DIAGNOSIS) diagnosis.open();
     } catch (x) {
-      erreur.textContent = x instanceof Error ? x.message : String(x);
-      if (x instanceof ErreurServeur && x.code === 428) {
-        champCode.hidden = false;
+      error.textContent = x instanceof Error ? x.message : String(x);
+      if (x instanceof ServerError && x.status === 428) {
+        codeField.hidden = false;
         code.focus();
       }
     }
-    bouton.disabled = false;
+    button.disabled = false;
   };
-  racine.replaceChildren(
+  root.replaceChildren(
     el(
       "main",
-      { class: "connexion" },
-      el("h1", {}, nomDns),
-      el("p", { class: "aide" }, "Se connecter avec son compte Technitium."),
+      { class: "sign-in" },
+      el("h1", {}, dnsName),
+      el("p", { class: "help" }, t("Sign in with your Technitium account.")),
       el(
         "form",
-        { onsubmit: entrer },
-        el("div", { class: "champ" }, el("label", { for: "nom" }, "Nom"), nom),
-        el("div", { class: "champ" }, el("label", { for: "passe" }, "Mot de passe"), passe),
-        champCode,
-        erreur,
-        bouton,
+        { onsubmit: enter },
+        el("div", { class: "field" }, el("label", { for: "user" }, t("Name")), user),
+        el("div", { class: "field" }, el("label", { for: "password" }, t("Password")), password),
+        codeField,
+        error,
+        button,
       ),
     ),
   );
-  nom.focus();
+  user.focus();
 }
 
-async function seDeconnecter() {
-  await demander("POST", "deconnexion").catch(() => undefined);
-  donnees.vue = undefined;
-  afficherConnexion();
+async function signOut() {
+  await request("POST", "sign-out").catch(() => undefined);
+  store.view = undefined;
+  showSignIn();
 }
 
 /* ---------- Page ---------- */
 
-function dessiner() {
-  const { vue } = donnees;
-  if (!vue) return;
-  const profil = vue.profils.find((p) => p.nom === choisi) ?? vue.profils[0];
-  if (profil && choisi !== DIAGNOSTIC) choisi = profil.nom;
-  redessiner(
-    racine,
+function draw() {
+  const { view } = store;
+  if (!view) return;
+  const profile = view.profiles.find((p) => p.name === chosen) ?? view.profiles[0];
+  if (profile && chosen !== DIAGNOSIS) chosen = profile.name;
+  redraw(
+    root,
     el(
       "header",
-      { class: "entete" },
-      el("p", { class: "nom-dns" }, nomDns),
-      el("p", { class: "heure" }, `Heure du serveur : ${texteHeure(vue.heure.minutes)}`),
-      el("button", { class: "bouton discret", onclick: seDeconnecter }, "Se déconnecter"),
+      { class: "header" },
+      el("p", { class: "dns-name" }, dnsName),
+      el("p", { class: "time" }, t("Server time: {time}", { time: clock(view.time.minutes) })),
+      el("button", { class: "button quiet", onclick: signOut }, t("Sign out")),
     ),
-    ...(vue.leve ? [el("p", { class: "alerte", role: "status" }, `Dépannage en cours : le filtrage de ${vue.leve} est levé.`)] : []),
-    ...(vue.alerte ? [el("p", { class: "alerte", role: "alert" }, vue.alerte)] : []),
-    el(
-      "div",
-      { class: "plan" },
-      navigation(vue),
-      choisi === DIAGNOSTIC
-        ? diagnostic.contenu(vue)
-        : profil
-        ? el("main", { class: "profil" }, titre(vue, profil), appareils(profil), horaires(vue, profil), applications(vue, profil), listes(vue, profil), sites(profil))
-        : el("main", { class: "profil" }, el("p", {}, "Aucun profil. En créer un pour commencer à filtrer.")),
-    ),
+    ...(view.lifted ? [el("p", { class: "alert", role: "status" }, t("Troubleshooting in progress: the filtering of {name} is lifted.", { name: view.lifted }))] : []),
+    ...(view.alert ? [el("p", { class: "alert", role: "alert" }, t(view.alert.template, view.alert.values))] : []),
+    el("div", { class: "layout" }, navigation(view), chosen === DIAGNOSIS ? diagnosis.content(view) : profilePanel(view, profile)),
   );
 }
 
+/** @param {View} view @param {Profile | undefined} p */
+function profilePanel(view, p) {
+  if (!p) return el("main", { class: "profile" }, el("section", {}, el("p", {}, t("No profile. Create one to start filtering."))));
+  return el("main", { class: "profile" }, title(view, p), devices(p), schedules(view, p), applications(view, p), lists(view, p), sites(p));
+}
+
 /** @param {number} minutes */
-function texteHeure(minutes) {
+function clock(minutes) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** @param {string} nom */
-function choisir(nom) {
-  if (choisi === DIAGNOSTIC) diagnostic.fermer();
-  choisi = nom;
-  recherche = "";
-  history.replaceState(null, "", `#${encodeURIComponent(nom)}`);
-  // La recherche et les saisies en cours concernaient l'autre profil.
-  racine.querySelectorAll("main input").forEach((i) => (/** @type {HTMLInputElement} */ (i).value = ""));
-  dessiner();
+/** @param {string} name */
+function choose(name) {
+  if (chosen === DIAGNOSIS) diagnosis.close();
+  chosen = name;
+  query = "";
+  history.replaceState(null, "", `#${encodeURIComponent(name)}`);
+  // The search and the text being typed were about the other profile.
+  root.querySelectorAll("main input").forEach((i) => (/** @type {HTMLInputElement} */ (i).value = ""));
+  draw();
   scrollTo({ top: 0 });
-  if (nom === DIAGNOSTIC) diagnostic.ouvrir();
+  if (name === DIAGNOSIS) diagnosis.open();
 }
 
-/** @param {Vue} vue */
-function navigation(vue) {
+/** @param {View} view */
+function navigation(view) {
   return el(
     "nav",
-    { class: "profils", "aria-label": "Profils" },
+    { class: "profiles", "aria-label": t("Profiles") },
     el(
       "button",
-      { "data-cle": "diagnostic", class: "onglet appel", "aria-current": choisi === DIAGNOSTIC && "page", onclick: () => choisir(DIAGNOSTIC) },
-      el("span", { class: "onglet-nom" }, "Un site ne marche pas ?"),
-      el("span", { class: "onglet-resume" }, "Trouver ce qui le bloque"),
+      { "data-key": "diagnosis", class: "tab callout", "aria-current": chosen === DIAGNOSIS && "page", onclick: () => choose(DIAGNOSIS) },
+      el("span", { class: "tab-name" }, t("A site does not work?")),
+      el("span", { class: "tab-summary" }, t("Find what blocks it")),
     ),
     el(
       "ul",
       {},
-      vue.profils.map((p) => {
-        const n = new Set([...p.applications, ...(vue.enCours[p.nom] ?? [])]).size;
-        const resume = !p.filtrage ? "Rien n'est filtré" : n > 0 ? accorder(n, "application bloquée", "applications bloquées") : "Aucune application bloquée";
+      view.profiles.map((p) => {
+        const n = new Set([...p.applications, ...(view.running[p.name] ?? [])]).size;
+        const summary = !p.filtering ? t("Nothing is filtered") : n > 0 ? count(n, "{n} application blocked", "{n} applications blocked") : t("No application blocked");
         return el(
           "li",
           {},
           el(
             "button",
-            { "data-cle": `profil ${p.nom}`, class: p.filtrage ? "onglet" : "onglet inactif", "aria-current": p.nom === choisi && "page", onclick: () => choisir(p.nom) },
-            el("span", { class: "onglet-nom" }, p.nom),
-            el("span", { class: "onglet-resume" }, resume),
+            { "data-key": `profile ${p.name}`, class: p.filtering ? "tab" : "tab inactive", "aria-current": p.name === chosen && "page", onclick: () => choose(p.name) },
+            el("span", { class: "tab-name" }, p.name),
+            el("span", { class: "tab-summary" }, summary),
           ),
         );
       }),
     ),
-    el("button", { class: "bouton", onclick: () => dialogueNouveauProfil(donnees, choisir) }, icone("plus"), "Nouveau profil"),
+    el("button", { class: "button", onclick: () => newProfileDialog(store, choose) }, icon("plus"), t("New profile")),
   );
 }
 
-/** Modèle qui correspond exactement au profil. @param {Vue} vue @param {Profil} p */
-function modeleActuel(vue, p) {
-  const pareil = (/** @type {string[]} */ a, /** @type {string[]} */ b) => a.length === b.length && a.every((x) => b.includes(x));
-  return vue.modeles.find((m) => pareil(m.listes, p.listes) && pareil(vue.applications.filter((a) => m.categories.includes(a.categorie)).map((a) => a.id), p.applications));
+/** The template that matches the profile exactly. @param {View} view @param {Profile} p */
+function currentTemplate(view, p) {
+  const same = (/** @type {string[]} */ a, /** @type {string[]} */ b) => a.length === b.length && a.every((x) => b.includes(x));
+  return view.templates.find((x) => same(x.lists, p.lists) && same(view.applications.filter((a) => x.categories.includes(a.category)).map((a) => a.id), p.applications));
 }
 
-/** @param {Vue} vue @param {Profil} p */
-function titre(vue, p) {
-  const chemin = encodeURIComponent(p.nom);
-  const modele = modeleActuel(vue, p);
+/** @param {View} view @param {Profile} p */
+function title(view, p) {
+  const { name } = p;
+  const template = currentTemplate(view, p);
+  const remove = () =>
+    confirm(t("Delete “{name}”?", { name }), t("Its devices will move to the profile of unknown devices. Its schedules will be deleted if they concern no one else."), t("Delete profile"), () =>
+      store.change("DELETE", `profiles/${encodeURIComponent(name)}`, null, t("Profile deleted")),
+    );
   return el(
     "section",
-    { class: "titre" },
+    { class: "title" },
     el(
       "div",
-      { class: "ligne-titre" },
-      el("h1", {}, p.nom),
-      el("button", { class: "bouton", onclick: () => dialogueRenommer(donnees, p, choisir) }, "Renommer"),
-      !p.parDefaut &&
-        el(
-          "button",
-          {
-            class: "bouton discret rouge",
-            onclick: () =>
-              confirmer(`Supprimer « ${p.nom} » ?`, "Ses appareils passeront au profil des appareils inconnus. Ses horaires seront supprimés s'ils ne concernent personne d'autre.", "Supprimer le profil", () =>
-                donnees.modifier("DELETE", `profils/${chemin}`, null, "Profil supprimé"),
-              ),
-          },
-          "Supprimer",
-        ),
+      { class: "title-row" },
+      el("h1", {}, name),
+      el("button", { class: "button", onclick: () => renameDialog(store, p, choose) }, t("Rename")),
+      !p.isDefault && el("button", { class: "button quiet red", onclick: remove }, t("Delete")),
     ),
-    interrupteur(`filtrage ${p.nom}`, "Filtrage", p.filtrage ? "Les règles ci-dessous s'appliquent." : "Coupé : tout passe, y compris les sites dangereux.", p.filtrage, (actif) =>
-      donnees.regler(p.nom, (x) => { x.filtrage = actif; }),
+    el(
+      "div",
+      { class: "switches" },
+      toggle(`filtering ${name}`, t("Filtering"), p.filtering ? t("The rules below apply.") : t("Off: everything passes, dangerous sites included."), p.filtering, (on) =>
+        store.adjust(name, (x) => { x.filtering = on; }),
+      ),
+      toggle(
+        `safe-search ${name}`, "SafeSearch", p.filtering ? t("Hides adult results on Google, Bing, DuckDuckGo and others.") : t("Has no effect while filtering is off."), p.safeSearch,
+        (on) => store.adjust(name, (x) => { x.safeSearch = on; }, t("Saved. Devices follow within 5 minutes, after reopening the browser.")),
+        !p.filtering,
+      ),
     ),
     el(
       "p",
-      { class: "modele-actuel" },
-      el("span", {}, modele ? `Modèle : ${modele.nom}` : "Réglage personnel"),
-      el("button", { class: "bouton", onclick: () => dialogueModele(donnees, p, modele?.cle) }, modele ? "Changer de modèle" : "Partir d'un modèle"),
+      { class: "current-template" },
+      el("span", {}, template ? t("Template: {name}", { name: t(template.name) }) : t("Custom settings")),
+      el("button", { class: "button", onclick: () => templateDialog(store, p, template?.key) }, template ? t("Change template") : t("Start from a template")),
     ),
   );
 }
 
-/** @param {string} cle @param {string} nom @param {string} aide @param {boolean} actif @param {(actif: boolean) => void} changer */
-function interrupteur(cle, nom, aide, actif, changer) {
+/** @param {string} key @param {string} name @param {string} help @param {boolean} on @param {(on: boolean) => void} change @param {boolean} [disabled] */
+function toggle(key, name, help, on, change, disabled = false) {
   return el(
     "label",
-    { class: "interrupteur" },
-    el("input", { type: "checkbox", role: "switch", "data-cle": cle, checked: actif, onchange: (/** @type {Event} */ e) => changer(/** @type {HTMLInputElement} */ (e.target).checked) }),
-    el("span", { class: "levier", "aria-hidden": "true" }),
-    el("span", { class: "interrupteur-texte" }, el("span", {}, nom), aide && el("small", {}, aide)),
+    { class: "switch" },
+    el("input", { type: "checkbox", role: "switch", "data-key": key, checked: on, disabled, onchange: (/** @type {Event} */ e) => change(/** @type {HTMLInputElement} */ (e.target).checked) }),
+    el("span", { class: "lever", "aria-hidden": "true" }),
+    el("span", { class: "switch-text" }, el("span", {}, name), help && el("small", {}, help)),
   );
 }
 
-/** @param {Profil} p */
-function appareils(p) {
-  const chemin = `profils/${encodeURIComponent(p.nom)}`;
-  const ajouter = async (/** @type {Event} */ e) => {
+/** @param {Profile} p */
+function devices(p) {
+  const path = `profiles/${encodeURIComponent(p.name)}`;
+  const add = async (/** @type {Event} */ e) => {
     e.preventDefault();
-    const [adresse, note] = champs(e);
-    if (!adresse) return;
-    const reseau = { adresse: adresse.value, note: note?.value ?? "" };
-    const envoi = () => ({ ...actuel(p.nom), reseaux: [...(actuel(p.nom)?.reseaux ?? []), reseau] });
-    if (await donnees.modifier("PUT", chemin, envoi, "Appareil ajouté")) viderPuisReprendre(["adresse", "note"]);
+    const [address, note] = inputs(e);
+    if (!address) return;
+    const network = { address: address.value, note: note?.value ?? "" };
+    const body = () => ({ ...current(p.name), networks: [...(current(p.name)?.networks ?? []), network] });
+    if (await store.change("PUT", path, body, t("Device added"))) clearAndFocus(["address", "note"]);
   };
+  const remove = (/** @type {string} */ address) => {
+    const body = () => ({ ...current(p.name), networks: current(p.name)?.networks.filter((n) => n.address !== address) });
+    void store.change("PUT", path, body, t("Device removed"));
+  };
+  const makeDefault = () =>
+    confirm(t("Change the profile of unknown devices?"), t("Any device without a profile will follow “{name}”.", { name: p.name }), t("Change"), () =>
+      store.change("PUT", `default-profile/${encodeURIComponent(p.name)}`, null, t("Profile of unknown devices changed")), false,
+    );
   return el(
     "section",
     {},
-    el("h2", {}, "Appareils"),
-    el("p", { class: "aide" }, "Une plage couvre tout un réseau (10.0.20.0/24), une adresse seule un appareil. Le plus précis l'emporte."),
-    p.reseaux.length === 0 && el("p", { class: "vide" }, "Aucun appareil n'utilise ce profil pour l'instant."),
+    el("h2", {}, t("Devices")),
+    el("p", { class: "help" }, t("A range covers a whole network (10.0.20.0/24), a single address one device. The most precise one wins.")),
+    p.networks.length === 0 && el("p", { class: "empty" }, t("No device uses this profile yet.")),
     el(
       "ul",
-      { class: "etiquettes" },
-      p.reseaux.map((r) => {
-        const inconnus = PAR_DEFAUT.includes(r.adresse);
+      { class: "tags" },
+      p.networks.map((n) => {
+        const unknown = DEFAULT_NETWORKS.includes(n.address);
+        const name = n.note || (unknown ? t("Unknown devices") : n.address);
         return el(
           "li",
-          { class: "etiquette" },
-          el("span", {}, el("strong", {}, r.note || (inconnus ? "Appareils inconnus" : r.adresse)), (r.note || inconnus) && el("small", {}, r.adresse)),
-          !inconnus &&
-            el(
-              "button",
-              {
-                class: "croix",
-                "aria-label": `Retirer ${r.note || r.adresse}`,
-                onclick: () => donnees.modifier("PUT", chemin, () => ({ ...actuel(p.nom), reseaux: actuel(p.nom)?.reseaux.filter((x) => x.adresse !== r.adresse) }), "Appareil retiré"),
-              },
-              icone("fermer"),
-            ),
+          { class: "tag" },
+          el("span", {}, el("strong", {}, name), name !== n.address && el("small", {}, n.address)),
+          !unknown && el("button", { class: "cross", "aria-label": t("Remove {name}", { name }), onclick: () => remove(n.address) }, icon("close")),
         );
       }),
     ),
     el(
       "form",
-      { class: "ajout", onsubmit: ajouter },
-      el("input", { "data-cle": "adresse", "aria-label": "Adresse ou plage", placeholder: "10.0.20.15", required: true, spellcheck: "false" }),
-      el("input", { "data-cle": "note", "aria-label": "Nom de l'appareil", placeholder: "Nom, par exemple Tablette", maxlength: 60 }),
-      el("button", { class: "bouton" }, icone("plus"), "Ajouter"),
+      { class: "add", onsubmit: add },
+      el("input", { "data-key": "address", "aria-label": t("Address or range"), placeholder: "10.0.20.15", required: true, spellcheck: "false" }),
+      el("input", { "data-key": "note", "aria-label": t("Device name"), placeholder: t("Name, for example Tablet"), maxlength: 60 }),
+      el("button", { class: "button" }, icon("plus"), t("Add")),
     ),
-    !p.parDefaut &&
-      el(
-        "button",
-        {
-          class: "lien",
-          onclick: () =>
-            confirmer("Changer le profil des appareils inconnus ?", `Tout appareil sans profil suivra « ${p.nom} ».`, "Changer", () =>
-              donnees.modifier("PUT", `profil-par-defaut/${encodeURIComponent(p.nom)}`, null, "Profil des appareils inconnus changé"),
-            ),
-        },
-        "Utiliser ce profil pour les appareils inconnus",
-      ),
+    !p.isDefault && el("button", { class: "link", onclick: makeDefault }, t("Use this profile for unknown devices")),
   );
 }
 
-/** @param {Vue} vue @param {Profil} p */
-function applications(vue, p) {
-  const categories = Map.groupBy(vue.applications, (a) => a.categorie);
-  const corps = el("div", { class: "tableau" });
-  const remplir = () => {
-    const mot = simplifier(recherche);
-    const blocs = [...categories].flatMap(([categorie, toutes]) => {
-      const visibles = toutes.filter((a) => simplifier(`${a.nom} ${categorie}`).includes(mot));
-      if (visibles.length === 0) return [];
-      const toutBloque = toutes.every((a) => p.applications.includes(a.id));
-      const ids = toutes.map((a) => a.id);
+/** @param {View} view @param {Profile} p */
+function applications(view, p) {
+  const categories = Map.groupBy(view.applications, (a) => a.category);
+  const body = el("div", { class: "board" });
+  const fill = () => {
+    const word = simplify(query);
+    const blocks = [...categories].flatMap(([category, all]) => {
+      const visible = all.filter((a) => simplify(`${a.name} ${t(category)}`).includes(word));
+      if (visible.length === 0) return [];
+      const allBlocked = all.every((a) => p.applications.includes(a.id));
+      const ids = all.map((a) => a.id);
+      const flip = () => store.adjust(p.name, (x) => { x.applications = [...x.applications.filter((i) => !ids.includes(i)), ...(allBlocked ? [] : ids)]; });
       return [
         el(
           "div",
-          { class: "rangee" },
-          el(
-            "div",
-            { class: "rangee-titre" },
-            el("h3", {}, categorie),
-            el(
-              "button",
-              { class: "lien", "data-cle": `tout ${categorie}`, onclick: () => donnees.regler(p.nom, (x) => { x.applications = [...x.applications.filter((i) => !ids.includes(i)), ...(toutBloque ? [] : ids)]; }) },
-              toutBloque ? "Tout autoriser" : "Tout bloquer",
-            ),
-          ),
-          el("ul", { class: "disjoncteurs" }, visibles.map((a) => disjoncteur(vue, p, a))),
+          { class: "row" },
+          el("div", { class: "row-title" }, el("h3", {}, t(category)), el("button", { class: "link", "data-key": `all ${category}`, onclick: flip }, allBlocked ? t("Allow all") : t("Block all"))),
+          el("ul", { class: "breakers" }, visible.map((a) => breaker(view, p, a))),
         ),
       ];
     });
-    redessiner(corps, ...(blocs.length > 0 ? blocs : [el("p", { class: "vide" }, "Aucune application de ce nom. Un groupe de sites peut la remplacer.")]));
+    redraw(body, ...(blocks.length > 0 ? blocks : [el("p", { class: "empty" }, t("No application with this name. A group of sites can replace it."))]));
   };
-  remplir();
+  fill();
   return el(
     "section",
     {},
     el(
       "div",
-      { class: "ligne-titre" },
-      el("h2", {}, "Applications"),
+      { class: "title-row" },
+      el("h2", {}, t("Applications")),
       el("input", {
-        type: "search", "data-cle": "recherche", "aria-label": "Chercher une application", placeholder: "Chercher", value: recherche,
-        oninput: (/** @type {Event} */ e) => { recherche = /** @type {HTMLInputElement} */ (e.target).value; remplir(); },
+        type: "search", "data-key": "search", "aria-label": t("Search for an application"), placeholder: t("Search"), value: query,
+        oninput: (/** @type {Event} */ e) => { query = /** @type {HTMLInputElement} */ (e.target).value; fill(); },
       }),
-      el("button", { class: "bouton", onclick: () => dialogueApplication(donnees, undefined, p.nom) }, icone("plus"), "Nouveau groupe de sites"),
+      el("button", { class: "button", onclick: () => applicationDialog(store, undefined, p.name) }, icon("plus"), t("New group of sites")),
     ),
     el(
       "p",
-      { class: "aide legende" },
-      "Un clic bloque ou autorise tout le temps.",
-      el("span", { class: "cle bloquee" }, icone("bloque"), "Bloquée"),
-      el("span", { class: "cle horaire" }, icone("horloge"), "Bloquée selon l'horaire"),
+      { class: "help legend" },
+      t("One click blocks or allows at all times."),
+      el("span", { class: "key blocked" }, icon("blocked"), t("Blocked")),
+      el("span", { class: "key scheduled" }, icon("clock"), t("Blocked by a schedule")),
     ),
-    corps,
+    body,
   );
 }
 
-/** @param {string} t */
-function simplifier(t) {
-  return t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** @param {string} text */
+function simplify(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
-/** @param {Vue} vue @param {Profil} p @param {Application} a */
-function disjoncteur(vue, p, a) {
-  const bloquee = p.applications.includes(a.id);
-  const maintenant = !bloquee && (vue.enCours[p.nom]?.includes(a.id) ?? false);
-  const prevue = !bloquee && vue.horaires.some((h) => h.actif && h.profils.includes(p.nom) && h.applications.includes(a.id));
-  const etat = bloquee ? "bloquée" : maintenant ? "bloquée en ce moment par un horaire" : prevue ? "bloquée selon l'horaire" : "autorisée";
+/** @param {View} view @param {Profile} p @param {Application} a */
+function breaker(view, p, a) {
+  const blocked = p.applications.includes(a.id);
+  const now = !blocked && (view.running[p.name]?.includes(a.id) ?? false);
+  const planned = !blocked && view.schedules.some((s) => s.active && s.profiles.includes(p.name) && s.applications.includes(a.id));
+  const status = blocked ? t("Blocked") : now ? t("Blocked right now by a schedule") : planned ? t("Blocked by a schedule") : t("Allowed");
   return el(
     "li",
-    { class: `disjoncteur ${bloquee ? "bloquee" : prevue ? "horaire" : ""} ${maintenant ? "maintenant" : ""}` },
+    { class: `breaker ${blocked ? "blocked" : planned ? "scheduled" : ""} ${now ? "now" : ""}` },
     el(
       "button",
       {
-        class: "disjoncteur-corps",
-        "data-cle": `app ${a.id}`,
-        "aria-pressed": String(bloquee),
-        title: `${a.nom} : ${etat}`,
-        onclick: () => donnees.regler(p.nom, (x) => { x.applications = [...x.applications.filter((i) => i !== a.id), ...(bloquee ? [] : [a.id])]; }),
+        class: "breaker-body",
+        "data-key": `app ${a.id}`,
+        "aria-pressed": String(blocked),
+        title: `${a.name}: ${status}`,
+        onclick: () => store.adjust(p.name, (x) => { x.applications = [...x.applications.filter((i) => i !== a.id), ...(blocked ? [] : [a.id])]; }),
       },
-      bloquee ? icone("bloque") : prevue ? icone("horloge") : el("span", { class: "voyant", "aria-hidden": "true" }),
-      el("span", {}, a.nom),
-      prevue && el("span", { class: "invisible" }, `, ${etat}`),
+      blocked ? icon("blocked") : planned ? icon("clock") : el("span", { class: "light", "aria-hidden": "true" }),
+      el("span", {}, a.name),
+      planned && el("span", { class: "hidden-text" }, `, ${status}`),
     ),
-    el("button", { class: "reglage", "data-cle": `reglage ${a.id}`, "aria-label": `Régler ${a.nom}`, title: `Sites et profils de ${a.nom}`, onclick: () => dialogueApplication(donnees, a, p.nom) }, icone("regler")),
+    el("button", { class: "settings", "data-key": `settings ${a.id}`, "aria-label": t("Set up {name}", { name: a.name }), title: t("Sites and profiles of {name}", { name: a.name }), onclick: () => applicationDialog(store, a, p.name) }, icon("settings")),
   );
 }
 
-/** @param {Vue} vue @param {Profil} p */
-function horaires(vue, p) {
-  const siens = vue.horaires.filter((h) => h.profils.includes(p.nom));
-  const autres = vue.horaires.filter((h) => !h.profils.includes(p.nom));
+/** @param {View} view @param {Profile} p */
+function schedules(view, p) {
+  const own = view.schedules.filter((s) => s.profiles.includes(p.name));
+  const others = view.schedules.filter((s) => !s.profiles.includes(p.name));
   return el(
     "section",
     {},
-    el("div", { class: "ligne-titre" }, el("h2", {}, "Horaires"), el("button", { class: "bouton", onclick: () => dialogueHoraire(donnees, undefined, p.nom) }, icone("plus"), "Nouvel horaire")),
-    siens.length === 0 && el("p", { class: "vide" }, "Aucun horaire. En créer un pour bloquer des applications le soir ou pendant les devoirs."),
-    siens.map((h) => ligneHoraire(vue, h)),
-    autres.length > 0 && el("p", { class: "aide" }, "Pour d'autres profils : ", autres.flatMap((h, i) => [i > 0 ? ", " : "", el("button", { class: "lien", onclick: () => dialogueHoraire(donnees, h, p.nom) }, h.nom)])),
+    el("div", { class: "title-row" }, el("h2", {}, t("Schedules")), el("button", { class: "button", onclick: () => scheduleDialog(store, undefined, p.name) }, icon("plus"), t("New schedule"))),
+    own.length === 0 && el("p", { class: "empty" }, t("No schedule. Create one to block applications in the evening or during homework.")),
+    own.map((s) => scheduleRow(view, s)),
+    others.length > 0 && el("p", { class: "help" }, `${t("For other profiles:")} `, others.flatMap((s, i) => [i > 0 ? ", " : "", el("button", { class: "link", onclick: () => scheduleDialog(store, s, p.name) }, s.name)])),
   );
 }
 
-/** @param {Vue} vue @param {Horaire} h */
-function ligneHoraire(vue, h) {
-  const noms = h.applications.flatMap((id) => vue.applications.find((a) => a.id === id)?.nom ?? []);
-  const { id, ...reste } = h;
+/** @param {View} view @param {Schedule} s */
+function scheduleRow(view, s) {
+  const names = s.applications.flatMap((id) => view.applications.find((a) => a.id === id)?.name ?? []);
+  const more = names.length > 6 ? count(names.length - 6, " and {n} other", " and {n} others") : "";
+  const { id, ...rest } = s;
   return el(
     "article",
-    { class: h.actif ? "horaire-ligne" : "horaire-ligne en-pause" },
+    { class: s.active ? "schedule-row" : "schedule-row paused" },
     el(
       "div",
-      { class: "horaire-texte" },
-      el("h3", {}, h.nom),
-      el("p", {}, quand(h)),
-      el("p", { class: "aide" }, `${noms.slice(0, 6).join(", ")}${noms.length > 6 ? ` et ${accorder(noms.length - 6, "autre", "autres")}` : ""}. Pour ${h.profils.join(", ")}.`),
+      { class: "schedule-text" },
+      el("h3", {}, s.name),
+      el("p", {}, when(s)),
+      el("p", { class: "help" }, t("{applications}. For {profiles}.", { applications: names.slice(0, 6).join(", ") + more, profiles: s.profiles.join(", ") })),
     ),
-    bande(h, vue.heure),
+    band(s, view.time),
     el(
       "div",
-      { class: "horaire-actions" },
-      interrupteur(`horaire ${id}`, h.actif ? "Actif" : "En pause", "", h.actif, (actif) => void donnees.modifier("PUT", `horaires/${id}`, { ...reste, actif }, actif ? "Horaire activé" : "Horaire mis en pause")),
-      el("button", { class: "bouton", onclick: () => dialogueHoraire(donnees, h, choisi) }, "Modifier"),
+      { class: "schedule-actions" },
+      toggle(`schedule ${id}`, s.active ? t("Active") : t("Paused"), "", s.active, (active) => void store.change("PUT", `schedules/${id}`, { ...rest, active }, active ? t("Schedule turned on") : t("Schedule paused"))),
+      el("button", { class: "button", onclick: () => scheduleDialog(store, s, chosen) }, t("Edit")),
     ),
   );
 }
 
-/** @param {Vue} vue @param {Profil} p */
-function listes(vue, p) {
+/** @param {View} view @param {Profile} p */
+function lists(view, p) {
   return el(
     "section",
     {},
-    el("div", { class: "ligne-titre" }, el("h2", {}, "Listes de blocage"), el("button", { class: "bouton", onclick: () => dialogueListe(donnees) }, icone("plus"), "Ajouter une liste")),
-    el("p", { class: "aide" }, "Des listes publiques, mises à jour chaque jour par Technitium."),
-    [...Map.groupBy(vue.listes, (l) => l.categorie ?? "Autres listes")].map(([categorie, siennes]) =>
-      el("div", { class: "rangee" }, el("h3", { class: "rangee-titre" }, categorie), el("div", { class: "listes" }, siennes.map((l) => ligneListe(p, l)))),
+    el("div", { class: "title-row" }, el("h2", {}, t("Block lists")), el("button", { class: "button", onclick: () => listDialog(store) }, icon("plus"), t("Add a list"))),
+    el("p", { class: "help" }, t("Public lists, updated every day by Technitium.")),
+    [...Map.groupBy(view.lists, (l) => l.category ?? "Other lists")].map(([category, own]) =>
+      el("div", { class: "row" }, el("h3", { class: "row-title" }, t(category)), el("div", { class: "lists" }, own.map((l) => listRow(p, l)))),
     ),
   );
 }
 
-/** @param {Profil} p @param {Vue["listes"][number]} l */
-function ligneListe(p, l) {
+/** @param {Profile} p @param {View["lists"][number]} l */
+function listRow(p, l) {
+  const name = l.custom ? l.name : t(l.name);
+  const remove = () => confirm(t("Delete the “{name}” list?", { name }), t("It will be removed from every profile."), t("Delete list"), () => store.change("DELETE", "lists", { url: l.url }, t("List deleted")));
   return el(
     "div",
-    { class: "liste" },
-    interrupteur(`liste ${l.url}`, l.nom, l.description ?? new URL(l.url).hostname, p.listes.includes(l.url), (actif) =>
-      donnees.regler(p.nom, (x) => { x.listes = [...x.listes.filter((u) => u !== l.url), ...(actif ? [l.url] : [])]; }),
+    { class: "list" },
+    toggle(`list ${l.url}`, name, l.description ? t(l.description) : new URL(l.url).hostname, p.lists.includes(l.url), (on) =>
+      store.adjust(p.name, (x) => { x.lists = [...x.lists.filter((u) => u !== l.url), ...(on ? [l.url] : [])]; }),
     ),
-    l.personnelle &&
-      el(
-        "button",
-        { class: "croix", "aria-label": `Supprimer la liste ${l.nom}`, onclick: () => confirmer(`Supprimer la liste « ${l.nom} » ?`, "Elle sera retirée de tous les profils.", "Supprimer la liste", () => donnees.modifier("DELETE", "listes", { url: l.url }, "Liste supprimée")) },
-        icone("fermer"),
-      ),
+    l.custom && el("button", { class: "cross", "aria-label": t("Delete the “{name}” list?", { name }), onclick: remove }, icon("close")),
   );
 }
 
-/** @param {Profil} p */
+/** @param {Profile} p */
 function sites(p) {
   return el(
     "section",
     {},
-    el("h2", {}, "Sites"),
-    el("p", { class: "aide" }, "Chaque site compte avec ses sous-domaines. Un site toujours autorisé passe avant tout le reste."),
-    el("div", { class: "deux" }, colonneSites(p, "bloques", "Toujours bloqués"), colonneSites(p, "autorises", "Toujours autorisés")),
+    el("h2", {}, t("Sites")),
+    el("p", { class: "help" }, t("Each site includes its subdomains. A site that is always allowed comes before everything else.")),
+    el("div", { class: "two" }, siteColumn(p, "blocked", t("Always blocked")), siteColumn(p, "allowed", t("Always allowed"))),
   );
 }
 
-/** @param {Profil} p @param {"bloques" | "autorises"} sorte @param {string} nom */
-function colonneSites(p, sorte, nom) {
-  const ajouter = async (/** @type {Event} */ e) => {
+/** @param {Profile} p @param {"blocked" | "allowed"} kind @param {string} name */
+function siteColumn(p, kind, name) {
+  const add = async (/** @type {Event} */ e) => {
     e.preventDefault();
-    const [champ] = champs(e);
-    if (!champ) return;
-    const nouveaux = champ.value.split(/[\s,;]+/).filter(Boolean);
-    const envoi = () => ({ ...actuel(p.nom), [sorte]: [...(actuel(p.nom)?.[sorte] ?? []), ...nouveaux] });
-    if (await donnees.modifier("PUT", `profils/${encodeURIComponent(p.nom)}`, envoi, "Enregistré")) viderPuisReprendre([sorte]);
+    const [input] = inputs(e);
+    if (!input) return;
+    const added = input.value.split(/[\s,;]+/).filter(Boolean);
+    const body = () => ({ ...current(p.name), [kind]: [...(current(p.name)?.[kind] ?? []), ...added] });
+    if (await store.change("PUT", `profiles/${encodeURIComponent(p.name)}`, body, t("Saved"))) clearAndFocus([kind]);
   };
   return el(
     "div",
-    { class: `sites ${sorte}` },
-    el("h3", {}, nom),
+    { class: `sites ${kind}` },
+    el("h3", {}, name),
     el(
       "ul",
       {},
-      p[sorte].map((d) =>
-        el("li", {}, el("span", {}, d), el("button", { class: "croix", "aria-label": `Retirer ${d}`, onclick: () => donnees.regler(p.nom, (x) => { x[sorte] = x[sorte].filter((y) => y !== d); }) }, icone("fermer"))),
+      p[kind].map((d) =>
+        el("li", {}, el("span", {}, d), el("button", { class: "cross", "aria-label": t("Remove {name}", { name: d }), onclick: () => store.adjust(p.name, (x) => { x[kind] = x[kind].filter((y) => y !== d); }) }, icon("close"))),
       ),
     ),
-    p[sorte].length === 0 && el("p", { class: "vide" }, "Aucun site."),
+    p[kind].length === 0 && el("p", { class: "empty" }, t("No site.")),
     el(
       "form",
-      { class: "ajout", onsubmit: ajouter },
-      el("input", { "data-cle": sorte, "aria-label": `Site à ajouter : ${nom.toLowerCase()}`, placeholder: "exemple.com", required: true, spellcheck: "false", autocapitalize: "none" }),
-      el("button", { class: "bouton" }, icone("plus"), "Ajouter"),
+      { class: "add", onsubmit: add },
+      el("input", { "data-key": kind, "aria-label": t("Site to add: {name}", { name }), placeholder: "example.com", required: true, spellcheck: "false", autocapitalize: "none" }),
+      el("button", { class: "button" }, icon("plus"), t("Add")),
     ),
   );
 }
 
-/** @param {string} nom */
-function actuel(nom) {
-  return donnees.vue?.profils.find((p) => p.nom === nom);
+/** @param {string} name */
+function current(name) {
+  return store.view?.profiles.find((p) => p.name === name);
 }
 
 /** @param {Event} e @returns {HTMLInputElement[]} */
-function champs(e) {
+function inputs(e) {
   return [.../** @type {HTMLFormElement} */ (e.currentTarget ?? e.target).querySelectorAll("input")];
 }
 
-/** @param {string[]} cles */
-function viderPuisReprendre(cles) {
-  for (const cle of cles) /** @type {HTMLInputElement} */ (racine.querySelector(`[data-cle="${cle}"]`)).value = "";
-  /** @type {HTMLElement | null} */ (racine.querySelector(`[data-cle="${cles[0]}"]`))?.focus();
+/** @param {string[]} keys */
+function clearAndFocus(keys) {
+  for (const key of keys) /** @type {HTMLInputElement} */ (root.querySelector(`[data-key="${key}"]`)).value = "";
+  /** @type {HTMLElement | null} */ (root.querySelector(`[data-key="${keys[0]}"]`))?.focus();
 }
 
-/* ---------- Démarrage ---------- */
+/* ---------- Start ---------- */
 
-for (const geste of ["pointerdown", "keydown"]) addEventListener(geste, () => { dernierGeste = Date.now(); });
+for (const action of ["pointerdown", "keydown"]) addEventListener(action, () => { lastAction = Date.now(); });
 
-// Un réglage encore en route serait perdu si la page se fermait maintenant.
-addEventListener("beforeunload", (e) => { if (donnees.occupe) e.preventDefault(); });
+// A setting still on its way would be lost if the page closed now.
+addEventListener("beforeunload", (e) => { if (store.busy) e.preventDefault(); });
 
-// Suit l'heure tant que la page sert. Laissée seule, elle laisse la session expirer.
+// Follows the time while the page is in use. Left alone, it lets the session expire.
 setInterval(() => {
-  if (donnees.vue && !donnees.occupe && !document.hidden && Date.now() - dernierGeste < REPOS) void donnees.lire();
+  if (store.view && !store.busy && !document.hidden && Date.now() - lastAction < REST) void store.read();
 }, 60_000);
 
+chooseLanguage(undefined);
 try {
-  nomDns = (await demander("GET", "sante")).nom;
-  document.title = nomDns;
+  const { name, language } = await request("GET", "health");
+  dnsName = name;
+  document.title = name;
+  chooseLanguage(language);
 } catch (e) {
-  aviser(e instanceof Error ? e.message : String(e), true);
+  notify(e instanceof Error ? e.message : String(e), true);
 }
-await donnees.lire();
-if (donnees.vue && choisi === DIAGNOSTIC) diagnostic.ouvrir();
+await store.read();
+if (store.view && chosen === DIAGNOSIS) diagnosis.open();

@@ -1,0 +1,79 @@
+{
+  "lists": {
+    "threats": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.txt",
+    "ads": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt",
+    "ads-fr": "https://easylist-downloads.adblockplus.org/liste_fr.txt",
+    "gambling": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/gambling.txt",
+    "adult": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+    "adult-oisd": "https://nsfw.oisd.nl",
+    "bypass": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh-vpn-proxy-bypass.txt"
+  },
+  "profiles": [
+    {
+      "name": "Adults",
+      "networks": [
+        "192.168.10.0/24"
+      ],
+      "lists": [
+        "threats",
+        "ads",
+        "ads-fr",
+        "gambling"
+      ]
+    },
+    {
+      "name": "Kids",
+      "networks": [
+        "192.168.20.0/24"
+      ],
+      "lists": [
+        "threats",
+        "ads",
+        "ads-fr",
+        "gambling",
+        "adult",
+        "adult-oisd",
+        "bypass"
+      ]
+    },
+    {
+      "name": "Unknown devices",
+      "networks": [
+        "0.0.0.0/0",
+        "[::]/0"
+      ],
+      "lists": [
+        "threats",
+        "ads",
+        "ads-fr",
+        "gambling",
+        "adult",
+        "adult-oisd",
+        "bypass"
+      ]
+    },
+    {
+      "name": "No blocking",
+      "networks": [],
+      "lists": [],
+      "filtering": false
+    }
+  ],
+  "schedules": [
+    {
+      "name": "Example - no social networks at night",
+      "active": false,
+      "profiles": [
+        "Kids"
+      ],
+      "applications": [
+        "Social - TikTok",
+        "Social - Snapchat",
+        "Social - Instagram"
+      ],
+      "days": [],
+      "start": "21:00",
+      "end": "07:00"
+    }
+  ]
+}

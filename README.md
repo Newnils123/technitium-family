@@ -1,146 +1,207 @@
-# Technitium Famille
+# Technitium Familly
 
-Un filtrage DNS par personne pour [Technitium DNS Server](https://technitium.com/dns/), réglable
-à la souris : profils, listes de blocage, applications (TikTok, YouTube, Roblox…) et horaires.
-Une seule image Docker, et **aucun historique des sites visités**.
+**Family DNS filtering for [Technitium DNS Server](https://technitium.com/dns/), set up with a mouse.**
 
-Tout se règle sur une seule page, avec son compte Technitium. Pour chaque profil, elle montre :
+Block ads, dangerous sites, adult content and apps such as TikTok or Roblox, with different rules for
+each person and each time of day. Everything is on one page, in English or French, and no history of
+visited sites is kept.
 
-- **Modèle** : Essentiel, Standard, Famille, Strict ou TV et objets, comme point de départ ;
-- **Appareils** : les plages d'adresses et les appareils qui le suivent, avec un nom pour chacun ;
-- **Horaires** : les applications bloquées à certaines heures ;
-- **Applications** : TikTok, YouTube, Roblox… bloquées ou autorisées d'un clic, et ses propres
-  groupes de sites ;
-- **Listes** : publicité, menaces, pornographie, jeux d'argent… ;
-- **Sites** : toujours bloqués ou toujours autorisés.
+![Page of a profile: switches, devices and schedules](docs/profile.png)
 
-Un onglet « Un site ne marche pas ? » explique les blocages :
+## Is it for you?
 
-- **Vérifier un site** : la règle qui le bloque dans chaque profil, et un bouton pour l'autoriser ;
-- **Dépanner en direct** : lève le filtrage d'un profil pendant 5 minutes et montre tout ce qu'il aurait
-  bloqué, y compris après une redirection. La liste *Menaces* reste active si le profil l'utilise.
+It may help if you:
 
-Un seul programme sans dépendance sert la page et applique les horaires. Il parle directement à
-Technitium, qui reste la référence : un changement fait dans sa console apparaît aussi ici.
+- want different rules for the children, the parents, the TV and the guests;
+- want games or social networks to stop at night, without touching each device;
+- already use Technitium, but find its blocking settings hard to edit by hand;
+- are leaving a paid filtering service and want to keep control of your data.
 
-## Prérequis
+You need a machine that is always on, Docker, and a network that lets you choose its DNS server.
 
-- Technitium DNS Server 15.5 ou plus récent, avec l'application **Advanced Blocking** installée
-- Docker avec Compose
-- Un mandataire HTTPS (Traefik, Caddy…) : la connexion ne fonctionne pas sans HTTPS
+## What it does
+
+For each profile, the page shows:
+
+| | |
+|---|---|
+| **Filtering** | One switch to turn everything on or off |
+| **SafeSearch** | Hides adult results on Google, Bing, DuckDuckGo, Brave, Ecosia, Qwant and Pixabay |
+| **Template** | A starting point: Essential, Standard, Family, Strict, or TV and devices |
+| **Devices** | The address ranges and devices that follow the profile, each with a name |
+| **Schedules** | Apps blocked at certain times, nights included |
+| **Applications** | 75 apps to block or allow in one click, and your own groups of sites |
+| **Block lists** | Threats, ads, adult content, gambling, piracy, telemetry of common brands… |
+| **Sites** | Always blocked, or always allowed |
+
+![Applications of a profile, blocked at all times or by a schedule](docs/applications.png)
+
+When a site does not work, a separate tab explains why:
+
+- **Check a site** names the rule that blocks it in each profile, with a button to allow it.
+- **Troubleshoot live** lifts the filtering of a profile for 5 minutes and lists everything it would
+  have blocked, even after a redirect. The *Threats* list stays active if the profile uses it.
+
+![Diagnosis of a site, profile by profile](docs/diagnosis.png)
+
+A single program without dependencies serves the page and applies the schedules. Technitium remains the
+reference: a change made in its console also appears here.
 
 ## Installation
 
-1. Copier `compose.exemple.yml` en `compose.yml` et adapter `TECHNITIUM_URL`.
-2. Copier `configuration/profils.exemple.json` en `configuration/profils.json`, puis y mettre ses
-   profils et ses réseaux. Ce fichier est ignoré par Git : il décrit la maison.
-3. Créer le dossier de données et démarrer :
+### What you need
+
+- Technitium DNS Server 15.5 or later, with the **Advanced Blocking** app installed
+  (*Apps → App Store* in its console)
+- Docker with Compose
+- An HTTPS reverse proxy such as Caddy or Traefik: signing in does not work without HTTPS
+- One fixed address range, or fixed addresses, for each profile
+
+### Steps
+
+1. Get the example files:
 
    ```sh
-   mkdir donnees && sudo chown 1000:1000 donnees
+   git clone https://github.com/Newnils123/technitium-familly.git
+   cd technitium-familly
+   cp compose.example.yml compose.yml
+   cp config/profiles.example.json config/profiles.json
+   ```
+
+2. Set `TECHNITIUM_URL` in `compose.yml`, then your profiles and networks in `config/profiles.json`.
+   Git ignores both files, because they describe your home.
+
+3. Create the data folder and start:
+
+   ```sh
+   mkdir data && sudo chown 1000:1000 data
    docker compose up -d
    ```
 
-4. Préparer Technitium. Le mot de passe est lu sur l'entrée standard et n'est pas conservé :
+4. Prepare Technitium. The password is read on standard input and is not kept, so it does not stay in
+   the history of your terminal:
 
    ```sh
-   docker compose exec -T technitium-famille famille preparer < mot_de_passe
+   read -rs PASSWORD   # type the Technitium password, then Enter
+   printf %s "$PASSWORD" | docker compose exec -T technitium-familly family prepare
+   unset PASSWORD
    ```
 
-5. Lire le résultat. Un réseau déjà attribué garde son profil et le programme le signale. C'est le
-   cas de `0.0.0.0/0` et `[::]/0` sur un Technitium neuf : ouvrir le profil voulu et choisir
-   « Utiliser ce profil pour les appareils inconnus ».
+5. Read the result. A network that already has a profile keeps it, and the program says so. This is the
+   case of `0.0.0.0/0` and `[::]/0` on a new Technitium: open the profile you want and choose
+   *Use this profile for unknown devices*.
 
-6. Pour le dépannage en direct (facultatif), installer l'application **Log Exporter** dans Technitium
-   et régler `ADRESSE_PAGE`. Laisser ses envois désactivés : la page les active le temps voulu.
+6. Point your HTTPS proxy to port 8080, open the page and sign in with your Technitium account.
 
-La préparation est rejouable : elle ajoute ce qui manque et **ne modifie jamais** un profil existant.
-Un profil supprimé dans la page revient donc si on la relance sans le retirer aussi de
-`profils.json`. Les horaires de ce fichier ne sont repris qu'au tout premier démarrage.
+7. Set Technitium as the DNS server of your network, usually in the DHCP settings of your router. Start
+   with one device, check that it works, then extend.
 
-## Bon à savoir
+### Optional: live troubleshooting
 
-- Le réseau le plus précis l'emporte : une adresse seule passe avant la plage qui la contient.
-- Dans un horaire, un jour coché est celui où la plage **commence**. « Lundi, de 22:30 à 07:00 »
-  couvre la nuit de lundi à mardi.
-- Un site toujours autorisé passe avant les listes, les applications et les horaires.
-- Un modèle remplace les listes et les applications d'un profil. Ses appareils, horaires et sites
-  restent. Les modèles se modifient dans `configuration/modeles.json`.
-- Le catalogue d'applications est mis à jour chaque semaine. Les sites ajoutés à la main sont gardés.
-- Si deux personnes modifient les réglages en même temps, la seconde est prévenue et rien n'est écrasé.
+Install the **Log Exporter** app in Technitium and set `PAGE_URL`. Leave its exports disabled: the page
+turns them on for the time needed.
 
-## Vie privée
+### Preparing again
 
-`famille preparer` règle Technitium ainsi :
+`family prepare` can be run again: it adds what is missing and **never changes** an existing profile. A
+profile deleted on the page therefore comes back if it is still in `profiles.json`. The schedules of this
+file are only imported on the very first start.
 
-- les requêtes ne sont pas journalisées ;
-- les statistiques restent en mémoire, sur la dernière heure, et ne sont plus écrites sur le disque ;
-- seules les erreurs du serveur sont gardées, 7 jours.
+## Good to know
 
-Ce programme n'enregistre ni requêtes DNS, ni accès à sa page.
+- The most precise network wins: a single address comes before the range that contains it.
+- In a schedule, a ticked day is the one on which the slot **starts**. "Monday, from 22:30 to 07:00"
+  covers the night from Monday to Tuesday.
+- A site that is always allowed comes before lists, applications and schedules.
+- A template replaces the lists and applications of a profile. Its devices, schedules and sites stay.
+- The application catalog is updated every week. Sites added by hand are kept.
+- If two people change the settings at the same time, the second one is told and nothing is overwritten.
 
-Le dépannage en direct est la seule exception, et rien n'en est écrit sur le disque. Une fois lancé par
-une personne qui peut modifier les réglages, Technitium envoie toutes ses requêtes à ce programme
-pendant 5 minutes au plus. Il garde en mémoire les seuls sites que le profil choisi aurait bloqués, puis les efface. Les
-personnes connectées à la page voient cette liste. À la fin, l'envoi est coupé et
-le filtrage rétabli. Après une panne, ce programme le refait dès son redémarrage. Les dernières secondes de requêtes peuvent rester dans la
-mémoire de Technitium jusqu'à la séance suivante, où elles sont ignorées, ou son redémarrage.
+### How SafeSearch works
 
-N'installez pas les applications *Query Logs* de Technitium si vous voulez que cela reste vrai.
+The devices of the profile are sent to the filtered version of each search engine, such as
+`forcesafesearch.google.com`. The other devices receive the normal answer.
 
-## Sécurité
+- The first time you turn it on, the program installs Technitium's **Split Horizon** app and adds about
+  200 forwarder zones, one per search engine address. This needs an account that can modify zones.
+- A zone you made yourself for one of these addresses is left as is, so SafeSearch does not cover it.
+- Devices follow within 5 minutes. Close and reopen the browser.
+- Search engines that have no filtered version can be blocked with the *Engines without SafeSearch* list.
+- To remove it completely, turn it off in every profile, then delete these zones in Technitium.
 
-- La page demande un compte Technitium et suit ses droits : sans droit de modification sur les
-  applications DNS, elle est en lecture seule. La double authentification est prise en charge.
-  Limiter en plus la page aux postes d'administration.
-- Le jeton Technitium reste sur le serveur. Quatre échecs de connexion imposent 5 minutes d'attente.
-- Les horaires utilisent un compte à part, `horaires`, qui peut seulement modifier les applications
-  DNS. Son jeton est dans `/data/jeton-horaires`, lisible par le conteneur seul. Pour le révoquer :
-  supprimer ce compte dans Technitium et ce fichier.
-- Avant chaque modification, l'ancien réglage est copié dans `/data/sauvegardes` (30 copies gardées).
-- Si ce conteneur s'arrête, le DNS et les blocages en place continuent. Seuls les horaires se figent.
-- Pendant un dépannage en direct, tous les appareils du profil sont sans filtrage, liste *Menaces* à part.
-  Technitium montre alors un groupe « Dépannage en direct : … ». Si ce conteneur s'arrête à ce moment et
-  ne redémarre pas, le filtrage reste levé : rendre ses réseaux au profil dans Technitium.
+### What a DNS filter cannot do
 
-Un filtre DNS ne voit pas l'intérieur des pages, et n'agit ni en 4G ni à travers un VPN inconnu
-des listes. Il complète un bloqueur comme uBlock Origin, sans le remplacer.
+It does not see inside pages, and has no effect on mobile data or through a VPN missing from the lists.
+It complements an ad blocker such as uBlock Origin and does not replace it. It does not replace talking
+with your children either.
 
-## Variables
+## Privacy
 
-| Variable | Défaut | Rôle |
+`family prepare` sets Technitium as follows:
+
+- queries are not logged;
+- statistics stay in memory, for the last hour, and are no longer written to disk;
+- only server errors are kept, for 7 days.
+
+This program records neither DNS queries nor visits to its page.
+
+Live troubleshooting is the only exception, and nothing of it is written to disk. Once someone who can
+change the settings starts it, Technitium sends all its queries to this program for 5 minutes at most.
+The program only keeps in memory the sites that the chosen profile would have blocked, then erases them.
+People signed in to the page can see this list. At the end, the export stops and the filtering is
+restored; after a crash, the program does so as soon as it restarts. The last seconds of queries may stay
+in the memory of Technitium until the next session, where they are ignored, or until it restarts.
+
+For this to remain true, do not install Technitium's *Query Logs* apps.
+
+## Security
+
+- The page requires a Technitium account and follows its permissions: without the right to modify DNS
+  apps, it is read-only. Two-factor authentication is supported. Also restrict the page to the computers
+  you administer from.
+- The Technitium token stays on the server. Four failed sign-ins impose a 5-minute wait.
+- Schedules use a separate account, `schedules`, which can only modify DNS apps. Its token is in
+  `/data/schedules-token`, readable by the container only. To revoke it, delete this account in
+  Technitium, and this file.
+- Before each change, the previous settings are copied to `/data/backups` (30 copies kept).
+- If this container stops, DNS and the blocks in place continue. Only the schedules freeze.
+- During live troubleshooting, the devices of the profile are not filtered, except by the *Threats* list.
+  Technitium then shows a group named "Live troubleshooting: …". If this container stops at that moment
+  and does not restart, the filtering stays lifted: give its networks back to the profile in Technitium.
+
+## Settings
+
+| Variable | Default | Role |
 |---|---|---|
-| `TECHNITIUM_URL` | obligatoire | Adresse de l'API de Technitium |
-| `ADRESSE_PAGE` | aucun | Adresse de ce programme vue par Technitium, par exemple `http://192.168.1.11:8080`. Active le dépannage en direct |
-| `NOM_DNS` | `DNS` | Nom affiché |
-| `UTILISATEUR_TECHNITIUM` | `admin` | Compte utilisé par `famille preparer` |
-| `PROFILS` | `/configuration/profils.json` | Fichier de profils |
-| `DONNEES` | `/data` | Données persistantes |
-| `TZ` | `UTC` | Fuseau des horaires, par exemple `Europe/Zurich` |
+| `TECHNITIUM_URL` | required | Address of the Technitium API |
+| `PAGE_URL` | none | Address of this program as seen by Technitium, for example `http://192.168.1.11:8080`. Enables live troubleshooting |
+| `PAGE_LANGUAGE` | browser | `en` or `fr` |
+| `DNS_NAME` | `DNS` | Name shown on the page |
+| `TECHNITIUM_USER` | `admin` | Account used by `family prepare` |
+| `PROFILES_FILE` | `/config/profiles.json` | Profile file |
+| `DATA_DIR` | `/data` | Persistent data |
+| `TZ` | `UTC` | Time zone of the schedules, for example `Europe/Zurich` |
 
-## Développement
+Coming from 0.4 or earlier? See the [changelog](CHANGELOG.md): the old names still work.
 
-Node 24 ou plus récent exécute directement le TypeScript de `src/`. La page, dans `web/`, est en
-JavaScript vérifié par TypeScript. Ni compilation, ni dépendance à l'usage.
+## Development
+
+Node 24 or later runs the TypeScript of `src/` directly. The page, in `web/`, is JavaScript checked by
+TypeScript. There is no build step and no run-time dependency.
 
 ```sh
 npm ci
-npm run verifier   # types et tests
-docker build -t technitium-famille:essai .
+npm run check   # types and tests
+docker build -t technitium-familly:test .
 ```
 
-## Publier une version
+To add a language, copy `web/french.js`, translate its values and choose it in `web/language.js`. A test
+checks that no French text is missing.
 
-Fusionner sur `main`, puis pousser une étiquette `vX.Y.Z` : GitHub Actions vérifie, construit pour amd64 et arm64, puis publie
-sur `ghcr.io/newnils123/technitium-famille`.
+To publish a version, merge into `main`, then push a `vX.Y.Z` tag. GitHub Actions checks, builds for
+amd64 and arm64, and publishes to `ghcr.io/newnils123/technitium-familly`.
 
-```sh
-git tag v0.2.0
-git push origin v0.2.0
-```
+## License
 
-À la première publication, rendre le paquet public dans ses réglages GitHub si on le souhaite.
-
-## Licence
-
-GPL-3.0 ou ultérieure. Voir [TIERS.md](TIERS.md) pour les projets inclus.
+GPL-3.0 or later. See [THIRD_PARTY.md](THIRD_PARTY.md) for the projects included. This project is not
+affiliated with Technitium.

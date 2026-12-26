@@ -1,38 +1,56 @@
-# Journal des versions
+# Changelog
+
+## 0.5.0
+
+- SafeSearch: one switch per profile, for Google, Bing, DuckDuckGo, Brave, Ecosia, Qwant and Pixabay.
+- The page exists in English and French. It follows the browser, or the `PAGE_LANGUAGE` variable.
+- The code, configuration and documentation are now in English.
+- The project is now called Technitium Familly. The image is `ghcr.io/newnils123/technitium-familly`.
+
+**Coming from 0.4:** nothing to do. Data files are converted on the first start, and the old variables,
+commands, `profils.json` file and `/configuration` folder still work. Back up `/data` first: 0.4 cannot
+read the converted files. Everyone has to sign in again once.
+
+| Before | Now |
+|---|---|
+| `ADRESSE_PAGE`, `NOM_DNS`, `UTILISATEUR_TECHNITIUM` | `PAGE_URL`, `DNS_NAME`, `TECHNITIUM_USER` |
+| `PROFILS`, `DONNEES` | `PROFILES_FILE`, `DATA_DIR` |
+| `famille demarrer`, `preparer`, `sante` | `family start`, `prepare`, `health` |
+| `/configuration/profils.json` | `/config/profiles.json` |
 
 ## 0.4.0
 
-- Le dépannage en direct lève le filtrage du profil pendant 5 minutes et montre tout ce qu'il aurait
-  bloqué : les sites demandés après une redirection apparaissent aussi. La liste *Menaces* reste active.
-- Les alias DNS sont suivis, comme le fait Technitium.
+- Live troubleshooting lifts the filtering of the profile for 5 minutes and shows everything it would
+  have blocked, including sites requested after a redirect. The *Threats* list stays active.
+- DNS aliases are followed, as Technitium does.
 
 ## 0.3.0
 
-- Nouvel onglet « Un site ne marche pas ? » : la règle qui bloque un site, et un bouton pour l'autoriser.
-- Dépannage en direct : les sites refusés aux appareils d'un profil pendant 5 minutes, sans rien
-  enregistrer. Facultatif : demande l'application *Log Exporter* et la variable `ADRESSE_PAGE`.
+- New "A site does not work?" tab: the rule that blocks a site, and a button to allow it.
+- Live troubleshooting: the sites refused to the devices of a profile for 5 minutes, without recording
+  anything. Optional: needs the *Log Exporter* app and the address of the page.
 
 ## 0.2.1
 
-- PlayStation, Valorant, Messenger et Blizzard manquaient dans la page.
+- PlayStation, Valorant, Messenger and Blizzard were missing from the page.
 
 ## 0.2.0
 
-- Une seule page pour les profils, applications, horaires, listes et sites, sur le seul port 8080.
-- Un seul programme sans dépendance : technitium-console, Technitium DNS Companion et nginx sont retirés.
-- Cinq modèles de départ : Essentiel, Standard, Famille, Strict, TV et objets.
-- Nouvelles listes : publicité francophone, rencontres, piratage, télémétrie des marques.
-- Noms donnés aux appareils, groupes de sites personnels, listes personnelles.
-- Catalogue d'applications mis à jour chaque semaine.
-- Copie de l'ancien réglage avant chaque modification.
+- One page for profiles, applications, schedules, lists and sites, on port 8080 only.
+- One program without dependencies: technitium-console, Technitium DNS Companion and nginx are removed.
+- Five starting templates: Essential, Standard, Family, Strict, TV and devices.
+- New lists: French ads, dating, piracy, telemetry of common brands.
+- Names for devices, personal groups of sites, personal lists.
+- Application catalog updated every week.
+- Copy of the previous settings before each change.
 
-**En venant de 0.1.0 :** les groupes et horaires créés dans l'ancien Companion ne sont pas repris ;
-les profils de Technitium restent en place. Le port 3000 disparaît. Une fois la page vérifiée,
-`companion.sqlite*`, `cache` et `dns-filtering-snapshots` peuvent être supprimés de `/data`.
+**Coming from 0.1.0:** groups and schedules created in the old Companion are not imported; the profiles of
+Technitium stay in place. Port 3000 disappears. Once the page is checked, `companion.sqlite*`, `cache` and
+`dns-filtering-snapshots` can be deleted from `/data`.
 
 ## 0.1.0
 
-- Image unique : technitium-console 1.4.8 et Technitium DNS Companion 1.13.0.
-- Préparation rejouable des profils, des applications et des horaires.
-- Compte limité pour les horaires.
-- Aucun historique des requêtes.
+- Single image: technitium-console 1.4.8 and Technitium DNS Companion 1.13.0.
+- Repeatable preparation of profiles, applications and schedules.
+- Limited account for the schedules.
+- No query history.

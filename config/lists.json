@@ -1,0 +1,20 @@
+[
+  {"key": "threats", "category": "Security", "name": "Threats", "description": "Phishing, malware, scams, hidden crypto mining", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.txt"},
+  {"key": "bypass", "category": "Security", "name": "Filter bypass", "description": "VPNs, proxies and public encrypted DNS", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh-vpn-proxy-bypass.txt"},
+  {"key": "ads", "category": "Ads and tracking", "name": "Ads and tracking", "description": "Ads, trackers and audience measurement", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"},
+  {"key": "ads-fr", "category": "Ads and tracking", "name": "French ads", "description": "Liste FR, a companion to EasyList", "format": "adblock", "url": "https://easylist-downloads.adblockplus.org/liste_fr.txt"},
+  {"key": "adult", "category": "Content", "name": "Adult content", "description": "HaGeZi list", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt"},
+  {"key": "adult-oisd", "category": "Content", "name": "Adult content, extra", "description": "OISD list", "format": "adblock", "url": "https://nsfw.oisd.nl"},
+  {"key": "gambling", "category": "Content", "name": "Gambling", "description": "Casinos and online betting", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/gambling.txt"},
+  {"key": "dating", "category": "Content", "name": "Dating", "description": "Dating sites and apps", "format": "domains", "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Dating"},
+  {"key": "piracy", "category": "Content", "name": "Piracy", "description": "Illegal downloads and streaming", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/anti.piracy.txt"},
+  {"key": "no-safe-search", "category": "Content", "name": "Engines without SafeSearch", "description": "Search engines that do not filter adult results", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nosafesearch.txt"},
+  {"key": "lg", "category": "Device tracking", "name": "LG TV", "description": "webOS telemetry and ads", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.lgwebos.txt"},
+  {"key": "samsung", "category": "Device tracking", "name": "Samsung", "description": "Samsung TVs, phones and devices", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.samsung.txt"},
+  {"key": "amazon", "category": "Device tracking", "name": "Amazon", "description": "Fire TV, Echo and Kindle", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.amazon.txt"},
+  {"key": "roku", "category": "Device tracking", "name": "Roku", "description": "Telemetry and ads", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.roku.txt"},
+  {"key": "xiaomi", "category": "Device tracking", "name": "Xiaomi", "description": "Phones and smart devices", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.xiaomi.txt"},
+  {"key": "huawei", "category": "Device tracking", "name": "Huawei", "description": "Phones and tablets", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.huawei.txt"},
+  {"key": "windows", "category": "Device tracking", "name": "Windows and Office", "description": "Microsoft telemetry", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.winoffice.txt"},
+  {"key": "apple", "category": "Device tracking", "name": "Apple", "description": "iOS and macOS telemetry", "format": "adblock", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.apple.txt"}
+]

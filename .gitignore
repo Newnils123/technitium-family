@@ -1,6 +1,7 @@
 node_modules/
 *.log
 .env
-# Configuration réelle : prénoms et adresses de la maison, jamais publiés
-configuration/profils.json
+# Your real configuration: names and addresses of your home, never published
+config/profiles.json
+config/profils.json
 compose.yml

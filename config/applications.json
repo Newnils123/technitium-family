@@ -1,0 +1,19 @@
+{
+  "source": "https://adguardteam.github.io/HostlistsRegistry/assets/services.json",
+  "categories": {
+    "Social": ["tiktok", "snapchat", "instagram", "facebook", "twitter", "reddit", "pinterest", "tumblr", "vk", "mastodon", "imgur", "bluesky", "9gag", "4chan", "onlyfans", "amino", "wizz"],
+    "Video": ["youtube", "twitch", "netflix", "disneyplus", "amazon_streaming", "hbomax", "crunchyroll", "dailymotion", "bigo_live", "apple_streaming", "hulu", "vimeo"],
+    "Messaging": ["whatsapp", "telegram", "discord", "signal", "viber", "skype", "kik"],
+    "Games": ["roblox", "minecraft", "epic_games", "steam", "riot_games", "leagueoflegends", "valorant", "playstation", "xboxlive", "nintendo", "electronic_arts", "ubisoft", "activision_blizzard", "blizzard_entertainment", "rockstar_games"],
+    "AI": ["chatgpt", "claude", "gemini", "copilot", "grok", "meta_ai", "perplexity", "deepseek"],
+    "Music": ["spotify", "deezer", "soundcloud", "tidal"],
+    "Shopping": ["temu", "shein", "aliexpress", "ebay", "amazon"],
+    "Dating": ["tinder", "grindr", "plenty_of_fish"]
+  },
+  "extras": [
+    {"id": "messenger", "name": "Messenger", "category": "Messaging", "domains": ["messenger.com", "fbmessenger.com", "m.me"]},
+    {"id": "bereal", "name": "BeReal", "category": "Social", "domains": ["bere.al", "bereal.com"]},
+    {"id": "zoom", "name": "Zoom", "category": "Messaging", "domains": ["zoom.us", "zoom.com"]},
+    {"id": "google_chat", "name": "Google Chat", "category": "Messaging", "domains": ["chat.google.com"]}
+  ]
+}

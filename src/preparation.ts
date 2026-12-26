@@ -1,39 +1,39 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { backUp } from "./backups.ts";
 import type { Configuration } from "./configuration.ts";
-import { ajouterProfils, ecrireBlocage, lireBlocage } from "./profils.ts";
-import { sauvegarder } from "./sauvegardes.ts";
+import { addProfiles, readBlocking, writeBlocking } from "./profiles.ts";
 import { Technitium } from "./technitium.ts";
 
-const COMPTE_HORAIRES = "horaires";
+const SCHEDULE_ACCOUNT = "schedules";
 
 export interface Options {
   configuration: Configuration;
-  donnees: string;
-  cheminJeton: string;
-  urlTechnitium: string;
-  utilisateur: string;
-  motDePasse: string;
+  dataDir: string;
+  tokenPath: string;
+  technitiumUrl: string;
+  user: string;
+  password: string;
 }
 
-/** Prépare Technitium. Rejouable : n'ajoute que ce qui manque. */
-export async function preparer(o: Options, dire: (message: string) => void = console.log): Promise<void> {
-  const dns = new Technitium(o.urlTechnitium);
-  await dns.connecter(o.utilisateur, o.motDePasse);
+/** Prepares Technitium. Can be run again: it only adds what is missing. */
+export async function prepare(o: Options, say: (message: string) => void = console.log): Promise<void> {
+  const dns = new Technitium(o.technitiumUrl);
+  await dns.signIn(o.user, o.password);
   try {
-    await limiterTraces(dns);
-    dire("Confidentialité : requêtes non journalisées, statistiques en mémoire seulement.");
-    dire(await preparerProfils(dns, o));
-    dire(await preparerAccesHoraires(dns, o.cheminJeton));
+    await limitTraces(dns);
+    say("Privacy: queries are not logged, statistics stay in memory only.");
+    say(await prepareProfiles(dns, o));
+    say(await prepareScheduleAccess(dns, o.tokenPath));
   } finally {
-    await dns.deconnecter();
+    await dns.signOut();
   }
 }
 
-/** Aucune trace des sites visités sur le disque. Seules les erreurs du serveur restent, 7 jours. */
-async function limiterTraces(dns: Technitium): Promise<void> {
-  await dns.appeler("settings/set", {
+/** No trace of visited sites on disk. Only server errors are kept, for 7 days. */
+async function limitTraces(dns: Technitium): Promise<void> {
+  await dns.call("settings/set", {
     logQueries: "false",
     ignoreResolverLogs: "true",
     maxLogFileDays: "7",
@@ -42,56 +42,44 @@ async function limiterTraces(dns: Technitium): Promise<void> {
   });
 }
 
-async function preparerProfils(dns: Technitium, o: Options): Promise<string> {
-  const actuelle = await lireBlocage(dns);
-  const { configuration, ajoutes, conflits } = ajouterProfils(actuelle, o.configuration.profils);
-  if (ajoutes.length === 0) return "Profils : tous déjà présents, rien modifié.";
-  const copie = sauvegarder(join(o.donnees, "sauvegardes"), { config: actuelle });
-  await ecrireBlocage(dns, configuration);
-  return [
-    `Profils ajoutés : ${ajoutes.join(", ")}. Ancienne configuration : ${copie}`,
-    ...conflits.map((c) => `ATTENTION, à corriger dans la page : ${c}`),
-  ].join("\n");
+async function prepareProfiles(dns: Technitium, o: Options): Promise<string> {
+  const current = await readBlocking(dns);
+  const { config, added, conflicts } = addProfiles(current, o.configuration.profiles);
+  if (added.length === 0) return "Profiles: all present already, nothing changed.";
+  const copy = backUp(join(o.dataDir, "backups"), { config: current });
+  await writeBlocking(dns, config);
+  return [`Profiles added: ${added.join(", ")}. Previous configuration: ${copy}`, ...conflicts.map((c) => `WARNING, to fix on the page: ${c}`)].join("\n");
 }
 
-/** Crée un compte qui ne peut modifier que les applications DNS, et range son jeton pour les horaires. */
-async function preparerAccesHoraires(dns: Technitium, cheminJeton: string): Promise<string> {
-  if (existsSync(cheminJeton)) return "Horaires : accès limité déjà en place.";
-  const { users } = await dns.appeler<{ users: { username: string }[] }>("admin/users/list");
-  if (!users.some((u) => u.username === COMPTE_HORAIRES)) {
-    // Mot de passe aléatoire jamais conservé : seul le jeton sert.
-    await dns.appeler("admin/users/create", {
-      user: COMPTE_HORAIRES,
-      displayName: "Horaires (automatique)",
+/** Creates an account that can only modify DNS apps, and stores its token for the schedules. */
+async function prepareScheduleAccess(dns: Technitium, tokenPath: string): Promise<string> {
+  if (existsSync(tokenPath)) return "Schedules: limited access already in place.";
+  const { users } = await dns.call<{ users: { username: string }[] }>("admin/users/list");
+  if (!users.some((u) => u.username === SCHEDULE_ACCOUNT)) {
+    // Random password, never kept: only the token is used.
+    await dns.call("admin/users/create", {
+      user: SCHEDULE_ACCOUNT,
+      displayName: "Schedules (automatic)",
       pass: randomBytes(32).toString("base64url"),
     });
   }
-  await dns.appeler("admin/permissions/set", {
-    section: "Apps",
-    userPermissions: await droitsAvecHoraires(dns),
-  });
-  const { token } = await dns.appeler<{ token: string }>("admin/sessions/createToken", {
-    user: COMPTE_HORAIRES,
-    tokenName: "technitium-famille",
-  });
-  writeFileSync(cheminJeton, token, { mode: 0o600 });
-  return "Horaires : accès limité créé, actif dans la minute.";
+  await dns.call("admin/permissions/set", { section: "Apps", userPermissions: await permissionsWithSchedules(dns) });
+  const { token } = await dns.call<{ token: string }>("admin/sessions/createToken", { user: SCHEDULE_ACCOUNT, tokenName: "technitium-familly" });
+  writeFileSync(tokenPath, token, { mode: 0o600 });
+  return "Schedules: limited access created, active within a minute.";
 }
 
-interface DroitUtilisateur {
+interface UserPermission {
   username: string;
   canView: boolean;
   canModify: boolean;
   canDelete: boolean;
 }
 
-/** L'API remplace toute la liste : on reprend donc les droits existants. */
-async function droitsAvecHoraires(dns: Technitium): Promise<string> {
-  const { userPermissions } = await dns.appeler<{ userPermissions: DroitUtilisateur[] }>("admin/permissions/get", { section: "Apps" });
-  return [
-    ...userPermissions.filter((d) => d.username !== COMPTE_HORAIRES),
-    { username: COMPTE_HORAIRES, canView: true, canModify: true, canDelete: false },
-  ]
-    .map((d) => [d.username, d.canView, d.canModify, d.canDelete].join("|"))
+/** The API replaces the whole list, so existing permissions are sent again. */
+async function permissionsWithSchedules(dns: Technitium): Promise<string> {
+  const { userPermissions } = await dns.call<{ userPermissions: UserPermission[] }>("admin/permissions/get", { section: "Apps" });
+  return [...userPermissions.filter((p) => p.username !== SCHEDULE_ACCOUNT), { username: SCHEDULE_ACCOUNT, canView: true, canModify: true, canDelete: false }]
+    .map((p) => [p.username, p.canView, p.canModify, p.canDelete].join("|"))
     .join("|");
 }

@@ -1,7 +1,7 @@
 {
-  "name": "technitium-famille",
-  "version": "0.4.0",
-  "description": "Filtrage DNS familial pour Technitium, réglable à la souris",
+  "name": "technitium-familly",
+  "version": "0.5.0",
+  "description": "Family DNS filtering for Technitium, set up with a mouse",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
   "scripts": {
     "types": "tsc --noEmit && tsc --noEmit -p web",
     "test": "node --test 'test/*.test.ts'",
-    "verifier": "npm run types && npm test"
+    "check": "npm run types && npm test"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

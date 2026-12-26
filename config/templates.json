@@ -1,0 +1,7 @@
+[
+  {"key": "essential", "name": "Essential", "description": "Security only. For servers and equipment, where one block too many quickly gets in the way.", "lists": ["threats"], "categories": []},
+  {"key": "standard", "name": "Standard", "description": "Security, ads and gambling. For everyday use, without content control.", "lists": ["threats", "ads", "ads-fr", "gambling"], "categories": []},
+  {"key": "family", "name": "Family", "description": "Standard, without adult content or dating, and without VPNs to get around the filter.", "lists": ["threats", "ads", "ads-fr", "gambling", "adult", "adult-oisd", "dating", "bypass"], "categories": ["Dating"]},
+  {"key": "strict", "name": "Strict", "description": "Family, without piracy, social networks or games. Each app can still be changed afterwards.", "lists": ["threats", "ads", "ads-fr", "gambling", "adult", "adult-oisd", "dating", "bypass", "piracy"], "categories": ["Dating", "Social", "Games"]},
+  {"key": "devices", "name": "TV and devices", "description": "Security, ads and telemetry from common brands.", "lists": ["threats", "ads", "lg", "samsung", "amazon", "roku", "xiaomi", "huawei"], "categories": []}
+]
